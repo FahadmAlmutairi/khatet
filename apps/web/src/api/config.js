@@ -23,6 +23,8 @@ export const useRealAuth = Boolean(apiUrl && supabaseUrl && supabaseKey) && env.
 // reportSchedule (US-32, Sprint 4, Salman): GET and PATCH /api/projects/:projectId/report-schedule,
 //   `trigger` on reports and REPORT_READY notifications (docs/api-contract.md, Automatic reports).
 //   Until it ships, the Reports page hides the Automatic reports control.
+// timeline (US-29, Sprint 4): the Timeline page, its sidebar link and the Overview's Timeline card.
+//   Hidden on the live site until the Sprint 4 work is reviewed (30 Nov 2026). Set to true to show it again.
 // imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. Off until the
 //   whole dialog is merged (the preview, confirm and result steps come after upload and mapping).
 export const apiReady = {
@@ -31,6 +33,7 @@ export const apiReady = {
   projectSettings: true,
   aiReport: true,
   phases: false,
+  timeline: false,
   reportSchedule: false,
   imports: false,
 }
@@ -50,3 +53,6 @@ export const reportScheduleAvailable = reportAvailable && (apiReady.reportSchedu
 
 // US-33: the owner's Import tasks button shows on sample data, and on the live site once ready.
 export const importAvailable = apiReady.imports || !useRealAuth
+
+// US-29: the Timeline page, its sidebar link and the Overview card, on sample data or once switched on.
+export const timelineAvailable = apiReady.timeline || !useRealAuth

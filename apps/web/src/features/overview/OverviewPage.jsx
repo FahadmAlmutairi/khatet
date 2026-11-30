@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
-import { phasesAvailable, reportAvailable } from '../../api/config.js'
+import { phasesAvailable, reportAvailable, timelineAvailable } from '../../api/config.js'
 import { errorMessage } from '../../api/errors.js'
 import { useActivity, useLatestReport, useMe, useMembers, usePhases, useTasks } from '../../api/hooks.js'
 import { useDocumentTitle } from '../../app/pageMeta.js'
@@ -50,7 +50,7 @@ export default function OverviewPage() {
         <>
           {/* Two independent columns on desktop, so a short card never leaves a gap under it.
               On phones the columns dissolve and Needs attention comes right after Upcoming work. */}
-          <TimelineSummary projectId={project.id} tasks={tasks.data} />
+          {timelineAvailable && <TimelineSummary projectId={project.id} tasks={tasks.data} />}
           <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
             <div className="contents lg:col-span-3 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
               <UpcomingWork projectId={project.id} tasks={tasks.data} usernames={usernames} />
