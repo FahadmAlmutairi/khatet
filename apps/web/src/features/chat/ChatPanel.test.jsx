@@ -128,7 +128,7 @@ describe('task references in chat (US-25)', () => {
     await user.type(box, 'please{Enter}')
     expect((await getMessages('p-khatet')).at(-1).text).toBe('Look at #[task:t-6] please')
     expect(within(panel).queryByRole('listbox')).not.toBeInTheDocument()
-    expect(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors' })).toBeInTheDocument()
+    expect(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors, blocked' })).toBeInTheDocument()
   })
 
   it('moves through the list with the arrow keys and closes it with Esc, keeping the chat open', async () => {
@@ -152,7 +152,7 @@ describe('task references in chat (US-25)', () => {
     addSampleMessage('p-khatet', 'u-omar', 'Blocked on #[task:t-6] still')
     const user = userEvent.setup()
     const panel = await openChat(user)
-    await user.click(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors' }))
+    await user.click(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors, blocked' }))
     expect(await screen.findByRole('dialog', { name: 'Fix CSV validation errors' })).toBeInTheDocument()
   })
 
@@ -190,5 +190,37 @@ describe('task references in chat (US-25)', () => {
     expect(box).toHaveFocus()
     await user.type(box, 'is ready{Enter}')
     await waitFor(async () => expect((await getMessages('p-khatet')).at(-1).text).toBe('#[task:t-6] is ready'))
+  })
+})
+
+describe('member mentions in chat', () => {
+  it('lists the other members after @ and sends the picked one as @username', async () => {
+    resetMockServer({ signedInAs: 'u-fahad' })
+    const user = userEvent.setup()
+    const panel = await openChat(user)
+    await within(panel).findByRole('log')
+    const box = within(panel).getByRole('textbox', { name: 'Message' })
+    await user.type(box, 'Thanks @')
+    const list = await within(panel).findByRole('listbox', { name: 'Members to mention' })
+    expect(within(list).queryByRole('option', { name: 'fahad' })).not.toBeInTheDocument()
+    await user.type(box, 'om')
+    expect(within(panel).getAllByRole('option')).toHaveLength(1)
+    await user.keyboard('{Enter}')
+    expect(box).toHaveValue('Thanks @omar ')
+    await user.type(box, 'for the review{Enter}')
+    await waitFor(async () => expect((await getMessages('p-khatet')).at(-1).text).toBe('Thanks @omar for the review'))
+    const log = within(panel).getByRole('log')
+    expect(await within(log).findByText('@omar')).toBeInTheDocument()
+  })
+
+  it('shows a mention only for project members and marks one that names the reader', async () => {
+    resetMockServer({ signedInAs: 'u-fahad' })
+    addSampleMessage('p-khatet', 'u-omar', 'Ping @fahad and @stranger')
+    const user = userEvent.setup()
+    const panel = await openChat(user)
+    const mention = await within(panel).findByText('@fahad')
+    expect(mention).toHaveAttribute('title', 'Mentions you')
+    expect(within(panel).queryByText('@stranger')).not.toBeInTheDocument()
+    expect(within(panel).getByText(/and @stranger/)).toBeInTheDocument()
   })
 })

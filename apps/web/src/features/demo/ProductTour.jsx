@@ -45,7 +45,7 @@ const TOUR_STEPS = [
     path: 'board',
     target: '[data-tour="chat"]',
     title: 'Talk right next to the work',
-    body: 'Message the team. Type # to mention a task.',
+    body: 'Message the team. Type # to mention a task, or @ to mention a member.',
   },
   {
     path: 'report',

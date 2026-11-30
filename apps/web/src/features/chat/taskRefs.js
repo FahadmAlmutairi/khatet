@@ -39,3 +39,39 @@ export function mentionAt(text, caret) {
   if (!match) return null
   return { start: caret - match[2].length - 1, query: match[2] }
 }
+
+// Chat mentions: "@username" stays plain text in the message, so the API needs no change.
+// Usernames are 3 to 20 lowercase letters, digits or "_" (USERNAME_PATTERN in the API).
+// It shows as a mention only when the name is a member of the project.
+const MEMBER = /(^|[^\w@])@([a-z0-9_]{3,20})(?!\w)/gi
+
+// Splits each text part further into text and member parts, for the given usernames.
+export function splitMentions(parts, usernames) {
+  if (!usernames || usernames.size === 0) return parts
+  const result = []
+  for (const part of parts) {
+    if (part.type !== 'text') {
+      result.push(part)
+      continue
+    }
+    let last = 0
+    for (const match of part.text.matchAll(MEMBER)) {
+      const username = match[2].toLowerCase()
+      if (!usernames.has(username)) continue
+      const start = match.index + match[1].length
+      if (start > last) result.push({ type: 'text', text: part.text.slice(last, start) })
+      result.push({ type: 'member', username })
+      last = start + 1 + match[2].length
+    }
+    if (last < part.text.length) result.push({ type: 'text', text: part.text.slice(last) })
+  }
+  return result
+}
+
+// The "@..." being typed just before the caret, if any: an @ at the start or after a space.
+export function memberMentionAt(text, caret) {
+  const before = text.slice(0, caret)
+  const match = before.match(/(^|\s)@([a-z0-9_]{0,20})$/i)
+  if (!match) return null
+  return { start: caret - match[2].length - 1, query: match[2] }
+}
