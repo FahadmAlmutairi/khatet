@@ -13,6 +13,7 @@ import HomePage from '../features/landing/HomePage.jsx'
 import ProjectLayout from '../features/projects/ProjectLayout.jsx'
 import ProjectsPage from '../features/projects/ProjectsPage.jsx'
 import NotFoundPage from '../routes/NotFoundPage.jsx'
+import { timelineAvailable } from '../api/config.js'
 
 export const routes = [
   // The landing page for visitors; signed-in people are sent on to their projects.
@@ -37,7 +38,7 @@ export const routes = [
               { index: true, element: <Navigate to="overview" replace /> },
               { path: 'overview', element: <OverviewPage /> },
               { path: 'board', element: <BoardPage /> },
-              { path: 'timeline', element: <TimelinePage /> },
+              { path: 'timeline', element: timelineAvailable ? <TimelinePage /> : <Navigate to="../overview" replace /> },
               { path: 'members', element: <MembersPage /> },
               { path: 'report', element: <ReportPage /> },
               { path: 'log', element: <ActivityPage /> },

@@ -3,7 +3,7 @@ import { closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSens
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router'
-import { apiReady, reportAvailable } from '../api/config.js'
+import { apiReady, reportAvailable, timelineAvailable } from '../api/config.js'
 import { isDemoSession } from '../api/demoSession.js'
 import { inertOthers } from '../lib/inertOthers.js'
 import { useMe, useProjects, useSignOut } from '../api/hooks.js'
@@ -96,12 +96,14 @@ function SortableProject({ project, current, open, mobile, onNavigate, onToggle,
               Board
             </NavLink>
           </li>
-          <li>
-            <NavLink to={`/projects/${project.id}/timeline`} className={subNavClass(mobile)} onClick={onNavigate}>
-              <TimelineIcon />
-              Timeline
-            </NavLink>
-          </li>
+          {timelineAvailable && (
+            <li>
+              <NavLink to={`/projects/${project.id}/timeline`} className={subNavClass(mobile)} onClick={onNavigate}>
+                <TimelineIcon />
+                Timeline
+              </NavLink>
+            </li>
+          )}
           <li>
             <NavLink to={`/projects/${project.id}/members`} className={subNavClass(mobile)} onClick={onNavigate}>
               <MembersIcon />
