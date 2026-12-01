@@ -80,7 +80,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
     ref.current?.select()
   }, [])
   const trimmed = name.trim()
-  const error = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'Another column has this name.' : ''
+  const error = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
   return (
     <form
       className="relative"
@@ -128,7 +128,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
         Enter saves, Escape cancels.
       </p>
       {error && (
-        <p role="alert" className="absolute top-full left-0 z-10 mt-2.5 -ml-1.5 rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
+        <p role="alert" className="absolute top-full left-0 z-10 mt-2.5 -ml-1.5 whitespace-nowrap rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
           {error}
         </p>
       )}
