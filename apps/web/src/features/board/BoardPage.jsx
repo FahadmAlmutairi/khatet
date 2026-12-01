@@ -5,6 +5,7 @@ import { useDocumentTitle } from '../../app/pageMeta.js'
 import { useMe, useMembers, useMoveTask, useTasks, useUpdateTask } from '../../api/hooks.js'
 import { ChatIcon, PlusIcon } from '../../components/icons.jsx'
 import Button from '../../components/ui/Button.jsx'
+import Dialog from '../../components/ui/Dialog.jsx'
 import { BoardSkeleton } from '../../components/ui/Skeleton.jsx'
 import { ErrorState, Notice, StateBadge } from '../../components/ui/States.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
@@ -13,6 +14,17 @@ import { rememberCardPositions } from '../../lib/motion.js'
 import ChatPanel from '../chat/ChatPanel.jsx'
 import InviteDialog from '../members/InviteDialog.jsx'
 import BoardColumns from './BoardColumns.jsx'
+import { ChevronIcon } from '../../components/icons.jsx'
+import { autoLook, PencilIcon, DeleteColumnDialog, PhoneRenameDialog, TrashIcon } from './BoardColumnsEditor.jsx'
+import { ACTIVE_STATUSES } from '../../lib/domain.js'
+
+// Design prototype: the sample board with one added column, "Testing".
+const START_COLUMNS = [
+  ...ACTIVE_STATUSES.slice(0, 2).map((status) => ({ ...status, builtIn: true })),
+  { value: 'c-testing', label: 'Testing', icon: 'beaker', colour: 'blue', builtIn: false },
+  ...ACTIVE_STATUSES.slice(2).map((status) => ({ ...status, builtIn: true })),
+]
+const IN_TESTING = ['Build the board columns', 'Write sign-in error messages']
 import CreateTaskDialog from './CreateTaskDialog.jsx'
 import FilterBar from './FilterBar.jsx'
 import TaskDetails from './TaskDetails.jsx'
@@ -49,6 +61,100 @@ export default function BoardPage() {
   const focusAfterMove = useRef(null)
   const openTaskId = searchParams.get('task')
   useDocumentTitle('Board', project.name)
+  const [columns, setColumns] = useState(START_COLUMNS)
+  const [backlogLabel, setBacklogLabel] = useState('Backlog')
+  const [editingColumns, setEditingColumns] = useState(false)
+  const [deleting, setDeleting] = useState(null)
+  const designParam = searchParams.get('design')
+  useEffect(() => {
+    if (designParam === 'dialog') setEditingColumns(true)
+    if (designParam === 'delete') setColumns((list) => list.map((column) => (column.value === 'c-testing' ? { ...column, label: 'Design', icon: 'pen', colour: 'violet' } : column)))
+    if (designParam === 'add') setColumns((list) => list.filter((column) => column.value !== 'c-testing'))
+  }, [designParam])
+  const designTasks = useMemo(
+    () => tasks.data?.map((task) => (!['add', 'delete'].includes(designParam) && IN_TESTING.includes(task.title) ? { ...task, status: 'c-testing' } : task)),
+    [tasks.data, designParam],
+  )
+  const counts = useMemo(() => {
+    const result = {}
+    for (const task of designTasks ?? []) result[task.status] = (result[task.status] ?? 0) + 1
+    return result
+  }, [designTasks])
+  const canEditColumns = project.role === 'OWNER'
+  function moveColumn(value, step) {
+    setColumns((list) => {
+      const index = list.findIndex((column) => column.value === value)
+      const next = [...list]
+      const [item] = next.splice(index, 1)
+      next.splice(index + step, 0, item)
+      return next
+    })
+  }
+  const [renamingColumn, setRenamingColumn] = useState(['rename', 'icons'].includes(designParam) ? 'c-testing' : null)
+  const [phoneRename, setPhoneRename] = useState(null)
+  const [columnError, setColumnError] = useState(null)
+  const added = columns.filter((column) => !column.builtIn).length
+  const MAX_ADDED = 3
+  const columnEdit = canEditColumns
+    ? {
+        renaming: renamingColumn,
+        renamingPicker: designParam === 'icons',
+        setRenaming: (value) => {
+          setRenamingColumn(value)
+          if (value && window.matchMedia('(max-width: 1023px)').matches) setPhoneRename(columns.find((column) => column.value === value))
+        },
+        onCancelNew: (value) => {
+          setColumns((list) => list.filter((column) => column.value !== value))
+          setRenamingColumn(null)
+        },
+        taken: (name, value) => [...columns, { value: 'BACKLOG', label: backlogLabel }].some((column) => column.value !== value && column.label.toLowerCase() === name.toLowerCase()),
+        onRename: (value, label, look) => {
+          setColumns((list) => list.map((column) => (column.value === value ? { ...column, ...look, label, fresh: false } : column)))
+          setRenamingColumn(null)
+        },
+        menuFor: (column, rename, taskCount) => {
+          const index = columns.findIndex((item) => item.value === column.value)
+          const fixed = column.value === 'TODO' || column.value === 'DONE'
+          const middleEnd = columns.length - 2
+          const items = [{ key: 'rename', label: 'Rename', icon: <PencilIcon />, onSelect: rename }]
+          if (!fixed && index > 1) items.push({ key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, onSelect: () => moveColumn(column.value, -1) })
+          if (!fixed && index < middleEnd) items.push({ key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, onSelect: () => moveColumn(column.value, 1) })
+          if (column.value !== 'DONE') {
+            items.push({
+              key: 'add',
+              label: 'Add column after this one',
+              icon: <PlusIcon />,
+              onSelect: () => {
+                if (columns.length >= 5) {
+                  setColumnError({ title: 'This board has 5 columns', body: 'Delete an empty column first, then add the new one.' })
+                  return
+                }
+                const fresh = { value: `c-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(columns) }
+                setColumns((list) => [...list.slice(0, index + 1), fresh, ...list.slice(index + 1)])
+                setRenamingColumn(fresh.value)
+                if (window.matchMedia('(max-width: 1023px)').matches) setPhoneRename(fresh)
+              },
+            })
+          }
+          if (!fixed) {
+            items.push({
+              key: 'delete',
+              label: 'Delete column',
+              danger: true,
+              icon: <TrashIcon />,
+              onSelect: () =>
+                taskCount > 0
+                  ? setColumnError({
+                      title: `${column.label} still has ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}`,
+                      body: `Move ${taskCount === 1 ? 'it' : 'them'} to another column first, then delete ${column.label}.`,
+                    })
+                  : setDeleting(column),
+            })
+          }
+          return items
+        },
+      }
+    : undefined
 
   const usernames = useMemo(
     () => new Map((members.data?.members ?? []).map((member) => [member.userId, member.username])),
@@ -291,8 +397,11 @@ export default function BoardPage() {
               </div>
             ) : (
               <BoardColumns
-                tasks={filteredTasks}
-                allTasks={tasks.data}
+                columns={columns}
+                backlogLabel={backlogLabel}
+                edit={columnEdit}
+                tasks={filteredTasks.map((task) => designTasks.find((item) => item.id === task.id) ?? task)}
+                allTasks={designTasks}
                 usernames={usernames}
                 onOpen={openTask}
                 onMove={move}
@@ -302,6 +411,45 @@ export default function BoardPage() {
           </div>
         )}
       </div>
+
+      <Dialog
+        open={Boolean(columnError)}
+        onClose={() => setColumnError(null)}
+        title={columnError?.title}
+        footer={
+          <Button onClick={() => setColumnError(null)} className="max-sm:basis-full">
+            OK
+          </Button>
+        }
+      >
+        <p className="text-base text-body">{columnError?.body}</p>
+      </Dialog>
+      <DeleteColumnDialog
+        column={deleting}
+        columns={columns}
+        count={0}
+        onClose={() => setDeleting(null)}
+        onConfirm={(column) => {
+          setColumns((list) => list.filter((item) => item.value !== column.value))
+          setDeleting(null)
+          toast(`The ${column.label} column was deleted.`)
+        }}
+      />
+      {phoneRename && (
+        <PhoneRenameDialog
+          column={phoneRename}
+          taken={columnEdit.taken}
+          onClose={() => {
+            setPhoneRename(null)
+            if (phoneRename.fresh) columnEdit.onCancelNew(phoneRename.value)
+            else setRenamingColumn(null)
+          }}
+          onSave={(label, look) => {
+            columnEdit.onRename(phoneRename.value, label, look)
+            setPhoneRename(null)
+          }}
+        />
+      )}
 
       <ChatPanel
         project={project}

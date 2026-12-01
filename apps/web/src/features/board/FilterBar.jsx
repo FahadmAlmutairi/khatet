@@ -109,7 +109,7 @@ function FilterChip({ label, onRemove }) {
   )
 }
 
-export default function FilterBar({ members, currentUserId, filters, onToggle, onClear, search = '', onSearchChange }) {
+export default function FilterBar({ trailing, members, currentUserId, filters, onToggle, onClear, search = '', onSearchChange }) {
   const assigneeOptions = members
     .map((member) => ({ value: member.userId, label: member.userId === currentUserId ? 'Me' : member.username }))
     .sort((a, b) => {
@@ -157,6 +157,7 @@ export default function FilterBar({ members, currentUserId, filters, onToggle, o
             </button>
           )}
         </div>
+        {trailing && <div className="ml-auto max-sm:hidden">{trailing}</div>}
       </div>
 
       {hasFilters && (
