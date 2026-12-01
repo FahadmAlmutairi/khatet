@@ -35,7 +35,8 @@ const COLUMN_PREFIX = 'column:'
 const isColumnId = (id) => String(id).startsWith(COLUMN_PREFIX)
 
 function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, onCreate, edit, wide }) {
-  const [renaming, setRenaming] = useState(edit?.startRenaming === status.value)
+  const renaming = edit?.renaming === status.value
+  const setRenaming = (on) => edit?.setRenaming(on ? status.value : null)
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${status.value}`, data: { type: 'column', status: status.value } })
   const headingId = `column-${status.value}`
 
@@ -58,11 +59,11 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
       {renaming ? (
         <div className="h-6 max-lg:hidden">
           <RenameField
-            column={status}
+            column={edit.renamingPicker ? { ...status, startPicking: true } : status}
             taken={edit.taken}
-            onCancel={() => setRenaming(false)}
-            onSave={(name) => {
-              edit.onRename(status.value, name)
+            onCancel={() => (status.fresh ? edit.onCancelNew(status.value) : setRenaming(false))}
+            onSave={(name, look) => {
+              edit.onRename(status.value, name, look)
               setRenaming(false)
             }}
           />
@@ -77,13 +78,13 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
         </span>
       </h2>
           {edit && (
-            <span className="-mr-1">
+            <span className="-mr-1 max-lg:hidden">
               <Menu
                 label={`Column actions for ${status.label}`}
                 buttonContent={<MoreIcon />}
                 buttonClassName="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-white hover:text-heading aria-expanded:bg-white aria-expanded:text-heading"
                 listClassName="min-w-60"
-                items={edit.menuFor(status, () => setRenaming(true))}
+                items={edit.menuFor(status, () => setRenaming(true), tasks.length)}
               />
             </span>
           )}
@@ -473,7 +474,8 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
       }}
     >
       {/* A soft fade at the right edge shows the chip row scrolls; it goes once the last chip is in view. */}
-      <div className="relative -mx-4 mb-3 lg:hidden">
+      <div className="relative -mx-4 mb-3 flex items-center lg:hidden">
+        <div className="relative min-w-0 flex-1">
         <nav
           aria-label="Board columns"
           ref={chipsRef}
@@ -496,22 +498,22 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
                 </button>
               </li>
             ))}
-            {edit && (
-              <li>
-                <button
-                  type="button"
-                  onClick={edit.openEditor}
-                  className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-surface-supporting bg-white px-3 text-sm font-medium text-heading"
-                >
-                  <ColumnsIcon />
-                  Edit columns
-                </button>
-              </li>
-            )}
           </ul>
         </nav>
         {!chipsAtEnd && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent" />
+        )}
+        </div>
+        {edit && columns[visibleLane] && (
+          <div className="shrink-0 pr-4 pl-1">
+            <Menu
+              label={`Column actions for ${columns[visibleLane].label}`}
+              buttonContent={<MoreIcon />}
+              buttonClassName="inline-flex size-11 items-center justify-center rounded-full border border-line bg-white text-heading"
+              listClassName="min-w-64"
+              items={edit.menuFor(columns[visibleLane], () => edit.setRenaming(columns[visibleLane].value), ids[columns[visibleLane].value].length, true)}
+            />
+          </div>
         )}
       </div>
       <div

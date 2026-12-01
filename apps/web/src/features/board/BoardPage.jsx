@@ -14,13 +14,13 @@ import ChatPanel from '../chat/ChatPanel.jsx'
 import InviteDialog from '../members/InviteDialog.jsx'
 import BoardColumns from './BoardColumns.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { PencilIcon, ColumnsIcon, DeleteColumnDialog, EditColumnsDialog, MAX_COLUMNS, TrashIcon } from './BoardColumnsEditor.jsx'
+import { autoLook, PencilIcon, DeleteColumnDialog, PhoneRenameDialog, TrashIcon } from './BoardColumnsEditor.jsx'
 import { ACTIVE_STATUSES } from '../../lib/domain.js'
 
 // Design prototype: the sample board with one added column, "Testing".
 const START_COLUMNS = [
   ...ACTIVE_STATUSES.slice(0, 2).map((status) => ({ ...status, builtIn: true })),
-  { value: 'c-testing', label: 'Testing', colour: 'blue', builtIn: false },
+  { value: 'c-testing', label: 'Testing', icon: 'beaker', colour: 'blue', builtIn: false },
   ...ACTIVE_STATUSES.slice(2).map((status) => ({ ...status, builtIn: true })),
 ]
 const IN_TESTING = ['Build the board columns', 'Write sign-in error messages']
@@ -67,11 +67,12 @@ export default function BoardPage() {
   const designParam = searchParams.get('design')
   useEffect(() => {
     if (designParam === 'dialog') setEditingColumns(true)
-    if (designParam === 'delete') setDeleting(START_COLUMNS[2])
+    if (designParam === 'delete') setColumns((list) => list.map((column) => (column.value === 'c-testing' ? { ...column, label: 'Design', icon: 'pen', colour: 'violet' } : column)))
+    if (designParam === 'add') setColumns((list) => list.filter((column) => column.value !== 'c-testing'))
   }, [designParam])
   const designTasks = useMemo(
-    () => tasks.data?.map((task) => (IN_TESTING.includes(task.title) ? { ...task, status: 'c-testing' } : task)),
-    [tasks.data],
+    () => tasks.data?.map((task) => (!['add', 'delete'].includes(designParam) && IN_TESTING.includes(task.title) ? { ...task, status: 'c-testing' } : task)),
+    [tasks.data, designParam],
   )
   const counts = useMemo(() => {
     const result = {}
@@ -88,35 +89,59 @@ export default function BoardPage() {
       return next
     })
   }
+  const [renamingColumn, setRenamingColumn] = useState(['rename', 'icons'].includes(designParam) ? 'c-testing' : null)
+  const [phoneRename, setPhoneRename] = useState(null)
+  const added = columns.filter((column) => !column.builtIn).length
+  const MAX_ADDED = 3
   const columnEdit = canEditColumns
     ? {
-        startRenaming: designParam === 'rename' ? 'c-testing' : null,
-        openEditor: () => setEditingColumns(true),
-        taken: (name, value) => columns.some((column) => column.value !== value && column.label.toLowerCase() === name.toLowerCase()),
-        onRename: (value, label) => setColumns((list) => list.map((column) => (column.value === value ? { ...column, label } : column))),
-        menuFor: (column, rename) => {
+        renaming: renamingColumn,
+        renamingPicker: designParam === 'icons',
+        setRenaming: (value) => {
+          setRenamingColumn(value)
+          if (value && window.matchMedia('(max-width: 1023px)').matches) setPhoneRename(columns.find((column) => column.value === value))
+        },
+        onCancelNew: (value) => {
+          setColumns((list) => list.filter((column) => column.value !== value))
+          setRenamingColumn(null)
+        },
+        taken: (name, value) => [...columns, { value: 'BACKLOG', label: backlogLabel }].some((column) => column.value !== value && column.label.toLowerCase() === name.toLowerCase()),
+        onRename: (value, label, look) => {
+          setColumns((list) => list.map((column) => (column.value === value ? { ...column, ...look, label, fresh: false } : column)))
+          setRenamingColumn(null)
+        },
+        menuFor: (column, rename, taskCount) => {
           const index = columns.findIndex((item) => item.value === column.value)
-          const isDone = column.value === 'DONE'
-          return [
-            { key: 'rename', label: 'Rename', icon: <PencilIcon />, onSelect: rename },
-            ...(isDone
-              ? []
-              : [
-                  { key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, disabled: index === 0, onSelect: () => moveColumn(column.value, -1) },
-                  { key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, disabled: index >= columns.length - 2, onSelect: () => moveColumn(column.value, 1) },
-                ]),
-            {
+          const fixed = column.value === 'TODO' || column.value === 'DONE'
+          const middleEnd = columns.length - 2
+          const items = [{ key: 'rename', label: 'Rename', icon: <PencilIcon />, onSelect: rename }]
+          if (!fixed) {
+            items.push(
+              { key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, disabled: index <= 1, onSelect: () => moveColumn(column.value, -1) },
+              { key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, disabled: index >= middleEnd, onSelect: () => moveColumn(column.value, 1) },
+            )
+          }
+          if (column.value !== 'DONE') {
+            items.push({
               key: 'add',
               label: 'Add column after this one',
               icon: <PlusIcon />,
-              disabled: isDone || columns.length + 1 >= MAX_COLUMNS,
-              onSelect: () => {},
-            },
-            { key: 'all', label: 'Edit all columns', icon: <ColumnsIcon />, onSelect: () => setEditingColumns(true) },
-            isDone
-              ? { key: 'note', note: 'Done can be renamed but not moved or deleted. Tasks here count as finished.' }
-              : { key: 'delete', label: 'Delete column', danger: true, icon: <TrashIcon />, onSelect: () => setDeleting(column) },
-          ]
+              disabled: columns.length >= 5,
+              onSelect: () => {
+                const fresh = { value: `c-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(columns) }
+                setColumns((list) => [...list.slice(0, index + 1), fresh, ...list.slice(index + 1)])
+                setRenamingColumn(fresh.value)
+                if (window.matchMedia('(max-width: 1023px)').matches) setPhoneRename(fresh)
+              },
+            })
+          }
+          if (!fixed) {
+            items.push({ key: 'delete', label: 'Delete column', danger: !taskCount, icon: <TrashIcon />, disabled: taskCount > 0, onSelect: () => setDeleting(column) })
+          }
+          if (fixed) items.push({ key: 'note-fixed', note: `${column.label} is always ${column.value === 'TODO' ? 'first' : 'last'}. It can be renamed but not moved or deleted.` })
+          else if (taskCount > 0) items.push({ key: 'note-tasks', note: `To delete this column, move its ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'} out first.` })
+          if (columns.length >= 5 && column.value !== 'DONE') items.push({ key: 'note-limit', note: 'A board holds up to 5 columns.' })
+          return items
         },
       }
     : undefined
@@ -335,14 +360,6 @@ export default function BoardPage() {
         {tasks.data && members.data && (
           <div className="flex flex-col gap-5">
             <FilterBar
-              trailing={
-                canEditColumns && (
-                  <Button variant="secondary" onClick={() => setEditingColumns(true)} className="gap-1.5">
-                    <ColumnsIcon />
-                    Edit columns
-                  </Button>
-                )
-              }
               members={members.data.members}
               currentUserId={me.data?.id}
               filters={filters}
@@ -385,31 +402,32 @@ export default function BoardPage() {
         )}
       </div>
 
-      <EditColumnsDialog
-        open={editingColumns}
-        onClose={() => setEditingColumns(false)}
-        columns={columns}
-        backlog={{ label: backlogLabel }}
-        counts={counts}
-        onRequestDelete={(column) => setDeleting(column)}
-        onSave={(next, backlogName) => {
-          setColumns(next.map(({ fresh, ...column }) => column))
-          setBacklogLabel(backlogName)
-          setEditingColumns(false)
-          toast('Board columns saved.')
-        }}
-      />
       <DeleteColumnDialog
         column={deleting}
-        columns={[...columns, { value: 'BACKLOG', label: backlogLabel }]}
-        count={deleting ? counts[deleting.value] ?? 0 : 0}
+        columns={columns}
+        count={0}
         onClose={() => setDeleting(null)}
-        onConfirm={(column, target) => {
+        onConfirm={(column) => {
           setColumns((list) => list.filter((item) => item.value !== column.value))
           setDeleting(null)
-          toast(`${column.label} was deleted. Its tasks moved to ${columns.find((item) => item.value === target)?.label ?? backlogLabel}.`)
+          toast(`The ${column.label} column was deleted.`)
         }}
       />
+      {phoneRename && (
+        <PhoneRenameDialog
+          column={phoneRename}
+          taken={columnEdit.taken}
+          onClose={() => {
+            setPhoneRename(null)
+            if (phoneRename.fresh) columnEdit.onCancelNew(phoneRename.value)
+            else setRenamingColumn(null)
+          }}
+          onSave={(label, look) => {
+            columnEdit.onRename(phoneRename.value, label, look)
+            setPhoneRename(null)
+          }}
+        />
+      )}
 
       <ChatPanel
         project={project}

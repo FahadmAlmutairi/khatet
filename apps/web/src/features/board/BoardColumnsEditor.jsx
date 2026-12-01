@@ -10,24 +10,119 @@ import Menu from '../../components/ui/Menu.jsx'
 export const COLUMN_COLOURS = [
   { value: 'blue', label: 'Blue', bar: '#6a95d6', ink: '#2a5596' },
   { value: 'violet', label: 'Violet', bar: '#9a82d4', ink: '#5b4496' },
+  { value: 'teal', label: 'Teal', bar: '#4fae9f', ink: '#1f6158' },
   { value: 'coral', label: 'Coral', bar: '#e08f6d', ink: '#94452a' },
   { value: 'rose', label: 'Rose', bar: '#d77c9f', ink: '#8e3459' },
   { value: 'slate', label: 'Slate', bar: '#8a97a6', ink: '#46525f' },
 ]
-export const colourOf = (value) => COLUMN_COLOURS.find((colour) => colour.value === value) ?? COLUMN_COLOURS[0]
+export const colourOf = (value) => COLUMN_COLOURS.find((colour) => colour.value === value) ?? COLUMN_COLOURS[5]
+
+// 12 icons for added columns, drawn on a 16px grid with the app's 1.3px stroke.
+const P = { stroke: 'currentColor', strokeWidth: 1.3, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' }
+export const COLUMN_ICONS = [
+  { value: 'beaker', label: 'Beaker', draw: <path {...P} d="M6 2.5h4M6.5 2.5v4L3 12.6a.9.9 0 0 0 .8 1.4h8.4a.9.9 0 0 0 .8-1.4L9.5 6.5v-4M4.6 10h6.8" /> },
+  { value: 'eye', label: 'Eye', draw: <><path {...P} d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8Z" /><circle {...P} cx="8" cy="8" r="1.9" /></> },
+  { value: 'code', label: 'Code', draw: <path {...P} d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" /> },
+  { value: 'bug', label: 'Bug', draw: <><rect {...P} x="5" y="5" width="6" height="8" rx="3" /><path {...P} d="M6 5a2 2 0 0 1 4 0M2.5 9H5M11 9h2.5M3 5.5l2 1.3M13 5.5l-2 1.3M3 12.5l2-1M13 12.5l-2-1" /></> },
+  { value: 'chat', label: 'Speech bubble', draw: <path {...P} d="M2.5 4.2c0-.9.7-1.7 1.7-1.7h7.6c.9 0 1.7.8 1.7 1.7v5.1c0 .9-.8 1.7-1.7 1.7H7l-3 2.5V11h.2c-1 0-1.7-.8-1.7-1.7V4.2Z" /> },
+  { value: 'bulb', label: 'Light bulb', draw: <path {...P} d="M6 13.5h4M6.3 11.2h3.4M8 2.2a4 4 0 0 0-2.4 7.2c.4.3.7.8.7 1.3v.5h3.4v-.5c0-.5.3-1 .7-1.3A4 4 0 0 0 8 2.2Z" /> },
+  { value: 'pen', label: 'Pen', draw: <path {...P} d="M10.5 2.75 13.25 5.5 5.5 13.25H2.75V10.5L10.5 2.75ZM9 4.25 11.75 7" /> },
+  { value: 'flag', label: 'Flag', draw: <path {...P} d="M3.5 14V2.5M3.5 3h8l-1.6 2.9 1.6 2.9h-8" /> },
+  { value: 'clock', label: 'Clock', draw: <><circle {...P} cx="8" cy="8" r="5.8" /><path {...P} d="M8 4.8V8l2.2 1.4" /></> },
+  { value: 'shield', label: 'Shield', draw: <path {...P} d="M8 2 3 3.8v4c0 3 2.2 5.2 5 6.2 2.8-1 5-3.2 5-6.2v-4L8 2ZM5.8 8l1.5 1.5 3-3" /> },
+  { value: 'rocket', label: 'Rocket', draw: <path {...P} d="M9.5 10.5 5.5 6.5C6.8 3.5 9.5 2 13.5 2.5 14 6.5 12.5 9.2 9.5 10.5ZM5.5 6.5 3 6.8 2 9l2.3.2M9.5 10.5 9.2 13 7 14l-.2-2.3M10.3 5.7h.01M4.4 11.6 2.5 13.5" /> },
+  { value: 'star', label: 'Star', draw: <path {...P} d="m8 2.2 1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4l-3.6 1.9.7-4L2.2 6.5l4-.6L8 2.2Z" /> },
+]
+const iconOf = (value) => COLUMN_ICONS.find((icon) => icon.value === value) ?? COLUMN_ICONS[7]
+
+// When the owner does not choose, a new column takes the first icon and colour not used on the board yet.
+export function autoLook(columns) {
+  const icons = new Set(columns.map((column) => column.icon))
+  const colours = new Set(columns.map((column) => column.colour))
+  return {
+    icon: COLUMN_ICONS.find((icon) => !icons.has(icon.value))?.value ?? 'flag',
+    colour: COLUMN_COLOURS.find((colour) => !colours.has(colour.value))?.value ?? 'slate',
+  }
+}
+
+export function ColumnGlyph({ icon, colour, size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" className="shrink-0" style={{ color: colourOf(colour).ink }}>
+      {iconOf(icon).draw}
+    </svg>
+  )
+}
+
+// The icon and colour choice: a grid of 12 icons and a row of 6 colours. Arrow keys move inside the grid.
+export function LookPicker({ icon, colour, onChange, onDone }) {
+  const gridRef = useRef(null)
+  function onGridKey(event) {
+    const buttons = [...gridRef.current.querySelectorAll('button')]
+    const index = buttons.indexOf(document.activeElement)
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 6, ArrowUp: -6 }[event.key]
+    if (step && index >= 0) {
+      event.preventDefault()
+      buttons[(index + step + buttons.length) % buttons.length]?.focus()
+    }
+  }
+  return (
+    <div className="flex flex-col gap-3">
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted" id="look-icons">
+          Icon
+        </p>
+        <div ref={gridRef} role="group" aria-labelledby="look-icons" onKeyDown={onGridKey} className="grid grid-cols-6 gap-1">
+          {COLUMN_ICONS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-label={item.label}
+              aria-pressed={item.value === icon}
+              onClick={() => onChange({ icon: item.value })}
+              className={`inline-flex size-9 items-center justify-center rounded-lg ${
+                item.value === icon ? 'bg-nav-active ring-1 ring-action' : 'hover:bg-surface'
+              }`}
+            >
+              <ColumnGlyph icon={item.value} colour={colour} size={16} />
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs font-medium text-muted" id="look-colours">
+          Colour
+        </p>
+        <div role="group" aria-labelledby="look-colours" className="flex gap-1">
+          {COLUMN_COLOURS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              aria-label={item.label}
+              aria-pressed={item.value === colour}
+              onClick={() => onChange({ colour: item.value })}
+              className="inline-flex size-9 items-center justify-center rounded-full hover:bg-surface"
+            >
+              <span
+                className={`size-5 rounded-full ${item.value === colour ? 'ring-2 ring-offset-2' : ''}`}
+                style={{ background: item.bar, '--tw-ring-color': item.ink }}
+              />
+            </button>
+          ))}
+        </div>
+      </div>
+      {onDone && (
+        <p className="border-t border-line pt-2 text-xs leading-4 text-muted">Skip this and Khatet picks one for you.</p>
+      )}
+    </div>
+  )
+}
 
 export const MAX_COLUMNS = 8
-export const NAME_LIMIT = 24
+export const NAME_LIMIT = 20
 
 export function ColumnIcon({ column }) {
   if (column.builtIn) return <StatusIcon status={column.value} />
-  const ink = colourOf(column.colour).ink
-  return (
-    <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" className="shrink-0">
-      <circle cx="6" cy="6" r="5.25" stroke={ink} strokeWidth="1.5" />
-      <path d="M6 0a6 6 0 0 1 6 6H6V0Z" fill={ink} />
-    </svg>
-  )
+  return <ColumnGlyph icon={column.icon} colour={column.colour} size={13} />
 }
 
 export function TrashIcon() {
@@ -72,7 +167,10 @@ export function ColumnsIcon() {
 // The inline rename field: it takes the heading's place at the same height, so the cards never move.
 // Enter or the tick saves, Esc or the cross cancels. An error floats below without pushing the cards.
 export function RenameField({ column, onSave, onCancel, taken }) {
-  const [name, setName] = useState(column.label)
+  const [name, setName] = useState(column.fresh ? '' : column.label)
+  const [tried, setTried] = useState(false)
+  const [look, setLook] = useState({ icon: column.icon, colour: column.colour })
+  const [picking, setPicking] = useState(Boolean(column.startPicking))
   const ref = useRef(null)
   const id = useId()
   useEffect(() => {
@@ -80,16 +178,22 @@ export function RenameField({ column, onSave, onCancel, taken }) {
     ref.current?.select()
   }, [])
   const trimmed = name.trim()
-  const error = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
+  const problem = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
+  const error = !trimmed && !tried ? '' : problem
   return (
     <form
       className="relative"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!error) onSave(trimmed)
+        setTried(true)
+        if (!problem) onSave(trimmed, look)
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel()
+        if (event.key !== 'Escape') return
+        if (picking) {
+          event.stopPropagation()
+          setPicking(false)
+        } else onCancel()
       }}
     >
       <div
@@ -97,7 +201,19 @@ export function RenameField({ column, onSave, onCancel, taken }) {
           error ? 'ring-blocked' : 'ring-line focus-within:ring-action'
         }`}
       >
-        <ColumnIcon column={column} />
+        {column.builtIn ? (
+          <ColumnIcon column={column} />
+        ) : (
+          <button
+            type="button"
+            aria-label="Choose icon and colour"
+            aria-expanded={picking}
+            onClick={() => setPicking((value) => !value)}
+            className={`-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-surface ${picking ? 'bg-nav-active' : ''}`}
+          >
+            <ColumnGlyph icon={look.icon} colour={look.colour} size={14} />
+          </button>
+        )}
         <label htmlFor={id} className="sr-only">
           Column name
         </label>
@@ -107,13 +223,16 @@ export function RenameField({ column, onSave, onCancel, taken }) {
           value={name}
           maxLength={NAME_LIMIT}
           onChange={(event) => setName(event.target.value)}
+          placeholder="Column name"
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={`${id}-hint`}
           className="h-full min-w-0 flex-1 bg-transparent text-sm leading-[21px] text-body outline-none focus:outline-none"
         />
-        <span aria-hidden="true" className="text-[11px] text-muted tabular-nums">
-          {trimmed.length}/{NAME_LIMIT}
-        </span>
+        {trimmed.length > 0 && (
+          <span aria-hidden="true" className="text-[11px] text-muted tabular-nums">
+            {trimmed.length}/{NAME_LIMIT}
+          </span>
+        )}
         <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />
         <button type="submit" aria-label="Save name" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-action hover:bg-nav-active">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
@@ -127,6 +246,11 @@ export function RenameField({ column, onSave, onCancel, taken }) {
       <p id={`${id}-hint`} className="sr-only">
         Enter saves, Escape cancels.
       </p>
+      {picking && (
+        <div className="absolute top-full left-0 z-20 mt-2.5 -ml-1.5 w-[252px] rounded-xl border border-line bg-white p-3 shadow-[0_12px_24px_rgba(38,54,41,0.16)]">
+          <LookPicker icon={look.icon} colour={look.colour} onChange={(patch) => setLook((value) => ({ ...value, ...patch }))} onDone />
+        </div>
+      )}
       {error && (
         <p role="alert" className="absolute top-full left-0 z-10 mt-2.5 -ml-1.5 whitespace-nowrap rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
           {error}
@@ -196,7 +320,7 @@ export function DeleteColumnDialog({ column, columns, count, onClose, onConfirm 
           </ul>
         </div>
       ) : (
-        <p className="text-base text-body">{column.label} has no tasks, so nothing else changes.</p>
+        <p className="text-base text-body">{column.label} is empty. The columns after it move over to fill its place.</p>
       )}
     </Dialog>
   )
@@ -419,6 +543,66 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
             Save columns
           </Button>
         </div>
+      </div>
+    </Dialog>
+  )
+}
+
+// On a phone the lane headings are hidden behind the chips, so renaming opens a small dialog.
+export function PhoneRenameDialog({ column, taken, onClose, onSave }) {
+  const [name, setName] = useState(column.fresh ? '' : column.label)
+  const [look, setLook] = useState({ icon: column.icon, colour: column.colour })
+  const id = useId()
+  const [tried, setTried] = useState(false)
+  const trimmed = name.trim()
+  const problem = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
+  const error = !trimmed && !tried ? '' : problem
+  const save = () => {
+    setTried(true)
+    if (!problem) onSave(trimmed, look)
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={column.fresh ? 'Name the new column' : 'Rename column'}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} className="max-sm:basis-full">
+            Cancel
+          </Button>
+          <Button onClick={save} className="max-sm:basis-full">
+            Save
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id} className="text-sm font-medium text-body">
+          Column name
+        </label>
+        <input
+          id={id}
+          autoFocus
+          value={name}
+          maxLength={NAME_LIMIT}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && save()}
+          placeholder="For example, Testing"
+          aria-invalid={error ? 'true' : undefined}
+          className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base text-body aria-[invalid=true]:border-2 aria-[invalid=true]:border-blocked"
+        />
+        <p className={`flex justify-between text-sm ${error ? 'text-blocked' : 'text-muted'}`}>
+          <span role={error ? 'alert' : undefined}>{error || 'Up to 20 characters.'}</span>
+          <span aria-hidden="true">
+            {trimmed.length}/{NAME_LIMIT}
+          </span>
+        </p>
+        {!column.builtIn && (
+          <div className="mt-3 border-t border-line pt-4">
+            <LookPicker icon={look.icon} colour={look.colour} onChange={(patch) => setLook((value) => ({ ...value, ...patch }))} onDone />
+          </div>
+        )}
       </div>
     </Dialog>
   )
