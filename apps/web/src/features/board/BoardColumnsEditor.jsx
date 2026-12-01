@@ -110,9 +110,6 @@ export function LookPicker({ icon, colour, onChange, onDone }) {
           ))}
         </div>
       </div>
-      {onDone && (
-        <p className="border-t border-line pt-2 text-xs leading-4 text-muted">Skip this and Khatet picks one for you.</p>
-      )}
     </div>
   )
 }
@@ -593,7 +590,7 @@ export function PhoneRenameDialog({ column, taken, onClose, onSave }) {
           className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base text-body aria-[invalid=true]:border-2 aria-[invalid=true]:border-blocked"
         />
         <p className={`flex justify-between text-sm ${error ? 'text-blocked' : 'text-muted'}`}>
-          <span role={error ? 'alert' : undefined}>{error || 'Up to 20 characters.'}</span>
+          <span role={error ? 'alert' : undefined}>{error}</span>
           <span aria-hidden="true">
             {trimmed.length}/{NAME_LIMIT}
           </span>

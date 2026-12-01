@@ -5,6 +5,7 @@ import { useDocumentTitle } from '../../app/pageMeta.js'
 import { useMe, useMembers, useMoveTask, useTasks, useUpdateTask } from '../../api/hooks.js'
 import { ChatIcon, PlusIcon } from '../../components/icons.jsx'
 import Button from '../../components/ui/Button.jsx'
+import Dialog from '../../components/ui/Dialog.jsx'
 import { BoardSkeleton } from '../../components/ui/Skeleton.jsx'
 import { ErrorState, Notice, StateBadge } from '../../components/ui/States.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
@@ -91,6 +92,7 @@ export default function BoardPage() {
   }
   const [renamingColumn, setRenamingColumn] = useState(['rename', 'icons'].includes(designParam) ? 'c-testing' : null)
   const [phoneRename, setPhoneRename] = useState(null)
+  const [columnError, setColumnError] = useState(null)
   const added = columns.filter((column) => !column.builtIn).length
   const MAX_ADDED = 3
   const columnEdit = canEditColumns
@@ -115,19 +117,18 @@ export default function BoardPage() {
           const fixed = column.value === 'TODO' || column.value === 'DONE'
           const middleEnd = columns.length - 2
           const items = [{ key: 'rename', label: 'Rename', icon: <PencilIcon />, onSelect: rename }]
-          if (!fixed) {
-            items.push(
-              { key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, disabled: index <= 1, onSelect: () => moveColumn(column.value, -1) },
-              { key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, disabled: index >= middleEnd, onSelect: () => moveColumn(column.value, 1) },
-            )
-          }
+          if (!fixed && index > 1) items.push({ key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, onSelect: () => moveColumn(column.value, -1) })
+          if (!fixed && index < middleEnd) items.push({ key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, onSelect: () => moveColumn(column.value, 1) })
           if (column.value !== 'DONE') {
             items.push({
               key: 'add',
               label: 'Add column after this one',
               icon: <PlusIcon />,
-              disabled: columns.length >= 5,
               onSelect: () => {
+                if (columns.length >= 5) {
+                  setColumnError({ title: 'This board has 5 columns', body: 'Delete an empty column first, then add the new one.' })
+                  return
+                }
                 const fresh = { value: `c-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(columns) }
                 setColumns((list) => [...list.slice(0, index + 1), fresh, ...list.slice(index + 1)])
                 setRenamingColumn(fresh.value)
@@ -136,11 +137,20 @@ export default function BoardPage() {
             })
           }
           if (!fixed) {
-            items.push({ key: 'delete', label: 'Delete column', danger: !taskCount, icon: <TrashIcon />, disabled: taskCount > 0, onSelect: () => setDeleting(column) })
+            items.push({
+              key: 'delete',
+              label: 'Delete column',
+              danger: true,
+              icon: <TrashIcon />,
+              onSelect: () =>
+                taskCount > 0
+                  ? setColumnError({
+                      title: `${column.label} still has ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}`,
+                      body: `Move ${taskCount === 1 ? 'it' : 'them'} to another column first, then delete ${column.label}.`,
+                    })
+                  : setDeleting(column),
+            })
           }
-          if (fixed) items.push({ key: 'note-fixed', note: `${column.label} is always ${column.value === 'TODO' ? 'first' : 'last'}. It can be renamed but not moved or deleted.` })
-          else if (taskCount > 0) items.push({ key: 'note-tasks', note: `To delete this column, move its ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'} out first.` })
-          if (columns.length >= 5 && column.value !== 'DONE') items.push({ key: 'note-limit', note: 'A board holds up to 5 columns.' })
           return items
         },
       }
@@ -402,6 +412,18 @@ export default function BoardPage() {
         )}
       </div>
 
+      <Dialog
+        open={Boolean(columnError)}
+        onClose={() => setColumnError(null)}
+        title={columnError?.title}
+        footer={
+          <Button onClick={() => setColumnError(null)} className="max-sm:basis-full">
+            OK
+          </Button>
+        }
+      >
+        <p className="text-base text-body">{columnError?.body}</p>
+      </Dialog>
       <DeleteColumnDialog
         column={deleting}
         columns={columns}
