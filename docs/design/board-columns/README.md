@@ -2,7 +2,7 @@
 
 US-20 replaces "create and edit phases" (Sprint 4, decided on 1 Dec 2026). The project owner can rename, reorder, add and delete the board's columns. The design follows the rule for the whole app: subtle, obvious, simple. The interface shows no rule text. It shows a clear error only when someone tries something the rules do not allow.
 
-A clickable prototype on sample data is on the branch `feat/board-columns-design` (`apps/web/src/features/board/BoardColumnsEditor.jsx`, `BoardColumns.jsx`, `BoardPage.jsx`). Run the web app, open `/demo?tour=off`, then the Board. It is a reference for the look and behaviour, not code to merge as is.
+A clickable prototype on sample data is on the branch `feat/board-columns` (`apps/web/src/features/board/BoardColumnsEditor.jsx`, `BoardColumns.jsx`, `BoardPage.jsx`). Run the web app, open `/demo?tour=off`, then add `?design=board` to the Board address to see the sample Testing column (`?design=rename`, `icons`, `add` and `delete` open the other states). It is a reference for the look and behaviour, not code to merge as is.
 
 ## Rules
 

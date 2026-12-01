@@ -61,7 +61,8 @@ export default function BoardPage() {
   const focusAfterMove = useRef(null)
   const openTaskId = searchParams.get('task')
   useDocumentTitle('Board', project.name)
-  const [columns, setColumns] = useState(START_COLUMNS)
+  // Prototype only: ?design=board (or another design value) shows the sample Testing column.
+  const [columns, setColumns] = useState(() => (new URLSearchParams(window.location.search).get('design') ? START_COLUMNS : START_COLUMNS.filter((column) => column.builtIn)))
   const [backlogLabel, setBacklogLabel] = useState('Backlog')
   const [editingColumns, setEditingColumns] = useState(false)
   const [deleting, setDeleting] = useState(null)
@@ -72,7 +73,7 @@ export default function BoardPage() {
     if (designParam === 'add') setColumns((list) => list.filter((column) => column.value !== 'c-testing'))
   }, [designParam])
   const designTasks = useMemo(
-    () => tasks.data?.map((task) => (!['add', 'delete'].includes(designParam) && IN_TESTING.includes(task.title) ? { ...task, status: 'c-testing' } : task)),
+    () => tasks.data?.map((task) => (designParam && !['add', 'delete'].includes(designParam) && IN_TESTING.includes(task.title) ? { ...task, status: 'c-testing' } : task)),
     [tasks.data, designParam],
   )
   const counts = useMemo(() => {
