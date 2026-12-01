@@ -63,7 +63,7 @@ function StatusControl({ task, onMove }) {
           <ChevronIcon direction="down" size={12} />
         </>
       }
-      buttonClassName={`inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-300 lg:h-9 ${tone}`}
+      buttonClassName={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium ring-2 ring-transparent transition-[box-shadow,filter] duration-150 hover:shadow-[0_2px_6px_rgba(38,54,41,0.16)] hover:ring-current/35 hover:brightness-[0.92] aria-expanded:ring-current/35 lg:h-9 ${tone}`}
       items={moveMenuItems(task, onMove, { heading: 'Change status', note: true })}
     />
   )
