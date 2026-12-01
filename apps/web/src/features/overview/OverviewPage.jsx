@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useOutletContext } from 'react-router'
-import { phasesAvailable, reportAvailable, timelineAvailable } from '../../api/config.js'
+import { reportAvailable, timelineAvailable } from '../../api/config.js'
 import { errorMessage } from '../../api/errors.js'
-import { useActivity, useLatestReport, useMe, useMembers, usePhases, useTasks } from '../../api/hooks.js'
+import { useActivity, useLatestReport, useMe, useMembers, useTasks } from '../../api/hooks.js'
 import { useDocumentTitle } from '../../app/pageMeta.js'
 import { AvatarStack } from '../../components/Avatar.jsx'
 import StatusPill from '../../components/StatusPill.jsx'
@@ -13,14 +13,14 @@ import { dateFromToday, dueLine, formatDueDate, formatTimestamp } from '../../li
 import { projectStats } from '../../lib/projectStats.js'
 import { activityTime, describeActivity } from '../activity/describeActivity.js'
 import { reportParts } from '../report/parseReport.js'
-import { buildTimeline, currentPhase, formatRange } from '../timeline/timelineData.js'
+import { buildTimeline } from '../timeline/timelineData.js'
 
 const UPCOMING_LIMIT = 5
 const ATTENTION_LIMIT = 4
 const ACTIVITY_LIMIT = 5
 
 // US-28: the project at a glance (Figma: Overview / Desktop / Approved, 694:1201).
-// Everything is counted from the board, the phases, the project log and the latest report.
+// Everything is counted from the board, the project log and the latest report.
 // The Timeline card on top carries "X of Y tasks done" (US-28 AC1) with a small view of the schedule (US-29).
 export default function OverviewPage() {
   const { project } = useOutletContext()
@@ -67,47 +67,30 @@ export default function OverviewPage() {
   )
 }
 
-// "X of Y tasks done" and a strip of the schedule: phases as bands, open dated tasks as dots and a
-// line for today. Backlog tasks are left out of the count, as on the AI report snapshot.
+// "X of Y tasks done" and a strip of the schedule: open dated tasks as dots and a line for today. Backlog tasks are left out of the count, as on the AI report snapshot.
 function TimelineSummary({ projectId, tasks }) {
-  const phases = usePhases(projectId, { enabled: phasesAvailable })
-  const phaseList = phasesAvailable ? (phases.data ?? []) : []
   const stats = projectStats(tasks)
-  const timeline = buildTimeline({ phases: phaseList, tasks: tasks.filter((task) => task.status !== 'BACKLOG') })
-  const stage = currentPhase(phaseList)
+  const timeline = buildTimeline({ tasks: tasks.filter((task) => task.status !== 'BACKLOG') })
   const progress = stats.total ? `${stats.done} of ${stats.total} ${stats.total === 1 ? 'task' : 'tasks'} done` : 'No tasks yet'
 
   return (
     <Card title="Timeline" icon="timeline" action={<p className="text-sm font-semibold text-heading">{progress}</p>}>
-      {stage && (
-        <p className="text-sm text-body">
-          <span className="font-medium text-heading">{stage.state === 'now' ? 'Now' : 'Next'}:</span> {stage.phase.name}
-          <span className="text-muted"> · {formatRange(stage.phase.startDate, stage.phase.endDate)}</span>
-        </p>
-      )}
       {timeline.isEmpty ? (
-        <p className="text-sm text-muted">Tasks with a due date{phasesAvailable ? ' and phases' : ''} appear on the timeline.</p>
+        <p className="text-sm text-muted">Tasks with a due date appear on the timeline.</p>
       ) : (
-        <TimelineStrip timeline={timeline} phases={phaseList} />
+        <TimelineStrip timeline={timeline} />
       )}
       <CardLink to={`/projects/${projectId}/timeline`}>Open the timeline</CardLink>
     </Card>
   )
 }
 
-function TimelineStrip({ timeline, phases }) {
+function TimelineStrip({ timeline }) {
   const today = timeline.position(timeline.today, { middle: true })
-  const open = timeline.groups.flatMap((group) => group.tasks).filter((task) => task.status !== 'DONE')
+  const open = timeline.tasks.filter((task) => task.status !== 'DONE')
   return (
     <div aria-hidden="true" className="flex flex-col gap-1.5 pt-5">
       <div className="relative h-3 rounded-full bg-surface ring-1 ring-line">
-        {phases.map((phase, index) => (
-          <span
-            key={phase.id}
-            className={`absolute inset-y-0 rounded-full ${index % 2 ? 'bg-surface-supporting/70' : 'bg-priority-low-bg'} ring-1 ring-white`}
-            style={{ left: `${timeline.position(phase.startDate)}%`, width: `${timeline.span(phase.startDate, phase.endDate)}%` }}
-          />
-        ))}
         {open.map((task) => (
           <span
             key={task.id}
