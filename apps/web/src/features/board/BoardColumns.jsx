@@ -56,7 +56,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
       </span>
       {/* Below lg the status chips above the lanes already name each lane, so the heading is kept for screen readers only. */}
       {renaming ? (
-        <div className="max-lg:hidden">
+        <div className="h-6 max-lg:hidden">
           <RenameField
             column={status}
             taken={edit.taken}

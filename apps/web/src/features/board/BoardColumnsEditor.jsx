@@ -69,7 +69,8 @@ export function ColumnsIcon() {
   )
 }
 
-// The inline rename field that replaces a lane heading.
+// The inline rename field: it takes the heading's place at the same height, so the cards never move.
+// Enter or the tick saves, Esc or the cross cancels. An error floats below without pushing the cards.
 export function RenameField({ column, onSave, onCancel, taken }) {
   const [name, setName] = useState(column.label)
   const ref = useRef(null)
@@ -82,7 +83,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
   const error = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'Another column has this name.' : ''
   return (
     <form
-      className="flex flex-col gap-1"
+      className="relative"
       onSubmit={(event) => {
         event.preventDefault()
         if (!error) onSave(trimmed)
@@ -91,10 +92,15 @@ export function RenameField({ column, onSave, onCancel, taken }) {
         if (event.key === 'Escape') onCancel()
       }}
     >
-      <label htmlFor={id} className="sr-only">
-        Column name
-      </label>
-      <div className="flex items-center gap-1.5">
+      <div
+        className={`-mx-1.5 -my-1 flex h-8 items-center gap-1.5 rounded-lg bg-white pr-0.5 pl-1.5 shadow-[0_1px_3px_rgba(38,54,41,0.08)] ring-1 focus-within:ring-2 ${
+          error ? 'ring-blocked' : 'ring-line focus-within:ring-action'
+        }`}
+      >
+        <ColumnIcon column={column} />
+        <label htmlFor={id} className="sr-only">
+          Column name
+        </label>
         <input
           ref={ref}
           id={id}
@@ -103,23 +109,29 @@ export function RenameField({ column, onSave, onCancel, taken }) {
           onChange={(event) => setName(event.target.value)}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={`${id}-hint`}
-          className="h-9 min-w-0 flex-1 rounded-lg border-2 border-action bg-white px-2.5 text-sm text-body aria-[invalid=true]:border-blocked"
+          className="h-full min-w-0 flex-1 bg-transparent text-sm leading-[21px] text-body outline-none focus:outline-none"
         />
-        <button type="submit" aria-label="Save name" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-action text-white hover:bg-heading">
+        <span aria-hidden="true" className="text-[11px] text-muted tabular-nums">
+          {trimmed.length}/{NAME_LIMIT}
+        </span>
+        <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />
+        <button type="submit" aria-label="Save name" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-action hover:bg-nav-active">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
             <path d="m3 7.2 2.6 2.6L11 4.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        <button type="button" onClick={onCancel} aria-label="Cancel renaming" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-heading hover:bg-surface">
-          <CloseIcon size={14} />
+        <button type="button" onClick={onCancel} aria-label="Cancel renaming" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-heading">
+          <CloseIcon size={13} />
         </button>
       </div>
-      <p id={`${id}-hint`} className={`flex justify-between gap-2 text-xs leading-4 ${error ? 'text-blocked' : 'text-muted'}`}>
-        <span>{error || 'Enter saves, Esc cancels'}</span>
-        <span aria-hidden="true">
-          {trimmed.length}/{NAME_LIMIT}
-        </span>
+      <p id={`${id}-hint`} className="sr-only">
+        Enter saves, Escape cancels.
       </p>
+      {error && (
+        <p role="alert" className="absolute top-full left-0 z-10 mt-2.5 -ml-1.5 rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
+          {error}
+        </p>
+      )}
     </form>
   )
 }
