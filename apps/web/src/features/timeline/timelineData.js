@@ -1,4 +1,4 @@
-import { dateFromToday } from '../../lib/domain.js'
+import { dateFromToday, formatDueDate, statusLabel } from '../../lib/domain.js'
 
 // US-29: turns the board's dated tasks into what the Timeline draws.
 // Dates are calendar days (YYYY-MM-DD), compared as whole days so nothing shifts by a time zone.
@@ -108,4 +108,10 @@ export function timelineList({ tasks = [], now = new Date() }) {
     months.at(-1).items.push(item)
   }
   return months
+}
+
+// The accessible name of a task on the Timeline and the Overview.
+export function taskLabel(task, today) {
+  const late = isOverdue(task, today)
+  return `${task.title}, due ${formatDueDate(task.dueDate)}, ${statusLabel(task.status)}${task.isBlocked ? ', blocked' : ''}${late ? ', overdue' : ''}`
 }

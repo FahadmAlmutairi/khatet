@@ -1216,9 +1216,8 @@ describe('timeline (US-29)', () => {
     await user.click(await within(sidebar).findByRole('link', { name: 'Timeline' }))
     expect(router.state.location.pathname).toBe('/projects/p-khatet/timeline')
     expect(await screen.findByRole('heading', { name: 'Timeline', level: 1 })).toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: 'Timeline' }))
-
-    const chart = await screen.findByRole('region', { name: 'Timeline from Sep to Nov. Today is 23 Nov 2026.' })
+    await screen.findByRole('heading', { name: 'September 2026' })
+    const chart = screen.getByRole('main')
     const order = within(chart)
       .getAllByRole('link')
       .map((link) => link.getAttribute('aria-label').split(',')[0])
@@ -1230,7 +1229,7 @@ describe('timeline (US-29)', () => {
       'Build the board columns',
     ])
     expect(within(chart).getByRole('link', { name: 'Fix CSV validation errors, due 8 Oct 2026, In Progress, blocked, overdue' })).toBeInTheDocument()
-    expect(within(chart).getByText('Today')).toBeInTheDocument()
+    expect(within(chart).getByRole('listitem', { name: 'Today, 23 Nov 2026' })).toBeInTheDocument()
     expect(screen.queryByText('Write sign-in error messages')).not.toBeInTheDocument()
     expect(screen.getByText('5 tasks have no due date, so they are not shown.')).toBeInTheDocument()
 
@@ -1239,9 +1238,9 @@ describe('timeline (US-29)', () => {
     expect(router.state.location.search).toBe('?task=t-7')
   })
 
-  it('has a list view with a today marker in date order', async () => {
+  it('groups the agenda by month with a today marker', async () => {
     signIn()
-    renderApp('/projects/p-khatet/timeline?view=list')
+    renderApp('/projects/p-khatet/timeline')
     const october = (await screen.findByRole('heading', { name: 'October 2026' }, { timeout: 5000 })).closest('section')
     expect(within(october).getAllByRole('link').map((link) => link.getAttribute('aria-label').split(',')[0])).toEqual([
       'Fix CSV validation errors',
