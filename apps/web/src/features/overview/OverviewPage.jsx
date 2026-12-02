@@ -4,7 +4,7 @@ import { reportAvailable, timelineAvailable } from '../../api/config.js'
 import { errorMessage } from '../../api/errors.js'
 import { useActivity, useLatestReport, useMe, useMembers, useTasks } from '../../api/hooks.js'
 import { useDocumentTitle } from '../../app/pageMeta.js'
-import { AvatarStack } from '../../components/Avatar.jsx'
+import Avatar, { AvatarStack } from '../../components/Avatar.jsx'
 import StatusPill from '../../components/StatusPill.jsx'
 import { CalendarIcon, HistoryIcon, ReportIcon, TimelineIcon, WarningIcon } from '../../components/icons.jsx'
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx'
@@ -13,7 +13,8 @@ import { dateFromToday, dueLine, formatDueDate, formatTimestamp } from '../../li
 import { projectStats } from '../../lib/projectStats.js'
 import { activityTime, describeActivity } from '../activity/describeActivity.js'
 import { reportParts } from '../report/parseReport.js'
-import { buildTimeline } from '../timeline/timelineData.js'
+import { buildTimeline, timelineList } from '../timeline/timelineData.js'
+import Agenda from '../timeline/Agenda.jsx'
 
 const UPCOMING_LIMIT = 5
 const ATTENTION_LIMIT = 4
@@ -50,7 +51,7 @@ export default function OverviewPage() {
         <>
           {/* Two independent columns on desktop, so a short card never leaves a gap under it.
               On phones the columns dissolve and Needs attention comes right after Upcoming work. */}
-          {timelineAvailable && <TimelineSummary projectId={project.id} tasks={tasks.data} />}
+          {timelineAvailable && <TimelineSummary projectId={project.id} tasks={tasks.data} usernames={usernames} />}
           <div className="grid gap-4 lg:grid-cols-5 lg:items-start">
             <div className="contents lg:col-span-3 lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
               <UpcomingWork projectId={project.id} tasks={tasks.data} usernames={usernames} />
@@ -67,49 +68,28 @@ export default function OverviewPage() {
   )
 }
 
-// "X of Y tasks done" and a strip of the schedule: open dated tasks as dots and a line for today. Backlog tasks are left out of the count, as on the AI report snapshot.
-function TimelineSummary({ projectId, tasks }) {
+const TIMELINE_LIMIT = 4
+
+// "X of Y tasks done" and the next open tasks from today, as on the Timeline page. Backlog tasks
+// are left out of the count, as on the AI report snapshot. Overdue tasks are under Needs attention.
+function TimelineSummary({ projectId, tasks, usernames }) {
   const stats = projectStats(tasks)
   const timeline = buildTimeline({ tasks: tasks.filter((task) => task.status !== 'BACKLOG') })
+  const next = timeline.tasks.filter((task) => task.status !== 'DONE' && task.dueDate >= timeline.today)
+  const shown = next.slice(0, TIMELINE_LIMIT)
   const progress = stats.total ? `${stats.done} of ${stats.total} ${stats.total === 1 ? 'task' : 'tasks'} done` : 'No tasks yet'
+  const assignees = (task) => task.assigneeIds.map((id) => ({ id, username: usernames.get(id) ?? 'unknown' }))
 
   return (
     <Card title="Timeline" icon="timeline" action={<p className="text-sm font-semibold text-heading">{progress}</p>}>
-      {timeline.isEmpty ? (
-        <p className="text-sm text-muted">Tasks with a due date appear on the timeline.</p>
+      {shown.length === 0 ? (
+        <p className="text-sm text-muted">Nothing is due from today on.</p>
       ) : (
-        <TimelineStrip timeline={timeline} />
+        <Agenda projectId={projectId} months={timelineList({ tasks: shown })} today={timeline.today} assignees={assignees} compact />
       )}
+      {next.length > shown.length && <p className="text-sm text-muted">{next.length - shown.length} more on the timeline</p>}
       <CardLink to={`/projects/${projectId}/timeline`}>Open the timeline</CardLink>
     </Card>
-  )
-}
-
-function TimelineStrip({ timeline }) {
-  const today = timeline.position(timeline.today, { middle: true })
-  const open = timeline.tasks.filter((task) => task.status !== 'DONE')
-  return (
-    <div aria-hidden="true" className="flex flex-col gap-1.5 pt-5">
-      <div className="relative h-3 rounded-full bg-surface ring-1 ring-line">
-        {open.map((task) => (
-          <span
-            key={task.id}
-            className={`absolute top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white ${task.dueDate < timeline.today ? 'bg-blocked' : 'bg-action'}`}
-            style={{ left: `${timeline.position(task.dueDate, { middle: true })}%` }}
-          />
-        ))}
-        <span className="absolute -inset-y-1.5 w-0.5 -translate-x-1/2 rounded-full bg-attention" style={{ left: `${today}%` }}>
-          <span className="absolute bottom-full left-1/2 mb-0.5 -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap text-attention">Today</span>
-        </span>
-      </div>
-      <div className="relative h-4 text-[11px] text-muted">
-        {timeline.months.map((month) => (
-          <span key={month.key} className="absolute top-0 truncate pl-0.5" style={{ left: `${month.left}%`, width: `${month.width}%` }}>
-            {month.label}
-          </span>
-        ))}
-      </div>
-    </div>
   )
 }
 
@@ -357,13 +337,16 @@ function RecentActivity({ projectId, className }) {
             const { before, after } = describeActivity(event)
             return (
               <li key={event.id} className="flex flex-col gap-0.5 py-2 sm:flex-row sm:gap-4">
-                <time dateTime={event.createdAt} className="shrink-0 text-xs whitespace-nowrap text-muted sm:w-24 sm:pt-0.5">
+                <time dateTime={event.createdAt} className="shrink-0 text-xs whitespace-nowrap text-muted sm:w-24 sm:pt-1">
                   {activityTime(event.createdAt)}
                 </time>
-                <p className="text-sm text-body">
+                <p className="flex min-w-0 items-start gap-2 text-sm text-body">
+                  <Avatar username={event.actorUsername} size="xs" />
+                  <span className="min-w-0 pt-0.5">
                   <span className="font-semibold text-heading">{event.actorUsername}</span> {before}
                   {event.taskTitle && ` “${event.taskTitle}”`}
                   {after && ` ${after}`}
+                  </span>
                 </p>
               </li>
             )
