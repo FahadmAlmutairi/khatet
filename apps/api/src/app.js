@@ -12,6 +12,7 @@ import { tasksRouter } from './tasks/routes.js'
 import { chatRouter } from './chat/routes.js'
 import { activityRouter } from './activity/routes.js'
 import { reportsRouter } from './reports/routes.js'
+import { scheduleRouter } from './reports/schedule.js'
 import { archivedRouter } from './projects/archived.js'
 import { importsRouter } from './imports/routes.js'
 
@@ -59,6 +60,7 @@ app.use('/api', importsRouter)
 app.use('/api', chatRouter)
 app.use('/api', activityRouter)
 app.use('/api', reportsRouter)
+app.use('/api', scheduleRouter)
 app.use('/api', archivedRouter)
 app.use('/api/projects', projectsRouter)
 
