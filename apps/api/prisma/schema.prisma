@@ -41,6 +41,7 @@ enum NotificationType {
   INVITATION
   TASK_ASSIGNED
   REPORT_READY
+  CHAT_MENTION
 }
 
 // How often the project gets an automatic AI report (US-32). DISABLED until the owner turns it on.

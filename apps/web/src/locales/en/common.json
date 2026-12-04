@@ -1,0 +1,101 @@
+{
+  "appName": "Khatet",
+  "homeTitle": "Khatet: project management for small teams",
+  "actions": {
+    "cancel": "Cancel",
+    "close": "Close",
+    "save": "Save",
+    "saveChanges": "Save changes",
+    "saving": "Saving…",
+    "delete": "Delete",
+    "deleting": "Deleting…",
+    "remove": "Remove",
+    "edit": "Edit",
+    "add": "Add",
+    "create": "Create",
+    "back": "Back",
+    "next": "Next",
+    "done": "Done",
+    "confirm": "Confirm",
+    "tryAgain": "Try again",
+    "undo": "Undo",
+    "restore": "Restore",
+    "dismiss": "Dismiss message",
+    "keepEditing": "Keep editing",
+    "discard": "Discard changes",
+    "discardChanges": "Discard your changes?",
+    "discardChangesBody": "The changes you made in this form will be lost.",
+    "viewAll": "View all",
+    "clear": "Clear",
+    "clearAll": "Clear all",
+    "moreOptions": "More options",
+    "moreInfo": "More info"
+  },
+  "status": {
+    "BACKLOG": "Backlog",
+    "TODO": "To Do",
+    "IN_PROGRESS": "In Progress",
+    "READY_FOR_REVIEW": "Ready for Review",
+    "DONE": "Done",
+    "blocked": "Blocked",
+    "overdue": "Overdue"
+  },
+  "priority": {
+    "NONE": "None",
+    "LOW": "Low",
+    "MEDIUM": "Medium",
+    "HIGH": "High"
+  },
+  "role": {
+    "OWNER": "Owner",
+    "MEMBER": "Member",
+    "projectOwner": "Project Owner",
+    "teamMember": "Team Member"
+  },
+  "taskAccess": {
+    "VIEW_ONLY": "View tasks only",
+    "VIEW_ONLY_help": "Can read tasks but not change them.",
+    "EDIT_ASSIGNED": "Edit assigned tasks",
+    "EDIT_ASSIGNED_help": "Can edit and move the tasks assigned to them.",
+    "EDIT_ALL": "Edit all tasks",
+    "EDIT_ALL_help": "Can create, edit, move and delete any task."
+  },
+  "time": {
+    "now": "now",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "minutesShort": "{{count}}m",
+    "hoursShort": "{{count}}h",
+    "oneDayShort": "1d",
+    "dueToday": "Due today",
+    "dueOn": "Due {{date}}",
+    "overdueOn": "Overdue · {{date}}"
+  },
+  "states": {
+    "loading": "Loading…",
+    "takingLong": "This is taking longer than usual. The server may be waking up.",
+    "errorGeneric": "Something went wrong. Try again.",
+    "errorTitle": "Something went wrong",
+    "noPermissionTitle": "You do not have access to this page",
+    "noPermissionBody": "Ask the project owner if you need access.",
+    "offlineHint": "Check your connection and try again."
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "ar": "العربية",
+    "switchToAr": "العربية",
+    "switchToEn": "English"
+  },
+  "errors": {
+    "NETWORK_ERROR": "Could not reach the server. Check your connection and try again.",
+    "UNAUTHORIZED": "Your session ended. Sign in again to continue.",
+    "FORBIDDEN": "You do not have permission to do that.",
+    "NOT_FOUND": "We could not find what you were looking for.",
+    "VALIDATION_ERROR": "Check the highlighted fields and try again.",
+    "USERNAME_TAKEN": "That username is already taken.",
+    "RATE_LIMITED": "Too many requests. Wait a moment and try again.",
+    "ONLY_ASSIGNEE": "Reassign their tasks before removing them.",
+    "REPORT_TOO_SOON": "A report was generated recently. Try again shortly."
+  }
+}

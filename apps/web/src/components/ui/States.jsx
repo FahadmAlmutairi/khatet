@@ -1,28 +1,31 @@
+import { useTranslation } from 'react-i18next'
 import InfoTip from './InfoTip.jsx'
 import Button, { Spinner } from './Button.jsx'
 import { useTakingLong } from './useTakingLong.js'
 
-export function LoadingState({ label = 'Loading', slowMessage }) {
+export function LoadingState({ label, slowMessage }) {
+  const { t } = useTranslation('common')
   const slow = useTakingLong(Boolean(slowMessage))
   return (
     <div role="status" className="flex flex-col gap-2 py-12 text-muted">
       <div className="flex items-center gap-3">
         <Spinner className="size-5" />
-        <span>{label}…</span>
+        <span>{label ? `${label}…` : t('states.loading')}</span>
       </div>
-      {slow && <p className="pl-8 text-label">{slowMessage}</p>}
+      {slow && <p className="ps-8 text-label">{slowMessage}</p>}
     </div>
   )
 }
 
-export function ErrorState({ title = 'This could not be loaded', message, onRetry }) {
+export function ErrorState({ title, message, onRetry }) {
+  const { t } = useTranslation('common')
   return (
     <div role="alert" className="rounded-xl border border-line bg-white p-6">
-      <h2 className="text-lg font-semibold text-heading">{title}</h2>
+      <h2 className="text-lg font-semibold text-heading">{title ?? t('states.errorTitle')}</h2>
       {message && <p className="mt-1 text-base">{message}</p>}
       {onRetry && (
         <Button variant="secondary" className="mt-4" onClick={onRetry}>
-          Try again
+          {t('actions.tryAgain')}
         </Button>
       )}
     </div>
@@ -42,7 +45,7 @@ export function EmptyState({ title, children, action }) {
 // A short state label (for example "View only") whose reason sits behind an info tip.
 export function StateBadge({ label, children }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-nav-active py-1 pr-2 pl-2.5 text-xs font-medium text-heading">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-nav-active py-1 pe-2 ps-2.5 text-xs font-medium text-heading">
       {label}
       <InfoTip label={`About ${label}`}>{children}</InfoTip>
     </span>

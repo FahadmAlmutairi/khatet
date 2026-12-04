@@ -82,3 +82,10 @@ export function notifyAssigned(tx, { task, userIds, actorId }) {
     .map((userId) => ({ userId, type: 'TASK_ASSIGNED', projectId: task.projectId, taskId: task.id, actorId }))
   return data.length ? tx.notification.createMany({ data }) : null
 }
+
+// For project chat: notify each mentioned project member (other than the author).
+export function notifyMentioned(tx, { projectId, userIds, actorId }) {
+  const unique = [...new Set(userIds)].filter((userId) => userId !== actorId)
+  const data = unique.map((userId) => ({ userId, type: 'CHAT_MENTION', projectId, actorId }))
+  return data.length ? tx.notification.createMany({ data }) : null
+}

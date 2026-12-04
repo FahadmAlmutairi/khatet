@@ -97,7 +97,7 @@ export function SparkleIcon() {
 
 export function PanelLeftIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" className="rtl:-scale-x-100">
       <rect x="2.63" y="3" width="12.75" height="12" rx="1.65" stroke="currentColor" strokeWidth="1.28" />
       <path d="M6.75 3v12" stroke="currentColor" strokeWidth="1.28" strokeLinecap="round" />
     </svg>
@@ -170,11 +170,13 @@ export function MenuIcon() {
 
 export function ChevronIcon({ direction = 'right', size = 16 }) {
   const rotate = { right: 0, down: 90, left: 180, up: 270 }[direction]
-  return (
+  const horizontal = direction === 'right' || direction === 'left'
+  const svg = (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ transform: `rotate(${rotate}deg)`, transition: 'transform 240ms cubic-bezier(0.32, 0.72, 0, 1)' }}>
       <path d="M6 3.5 10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
+  return horizontal ? <span className="inline-flex rtl:-scale-x-100">{svg}</span> : svg
 }
 
 export function SearchIcon() {
@@ -224,7 +226,7 @@ export function SettingsIcon({ className = 'size-4' }) {
 
 export function SignOutIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="rtl:-scale-x-100">
       <path d="M6 14H3.33A1.33 1.33 0 0 1 2 12.67V3.33A1.33 1.33 0 0 1 3.33 2H6M10.67 11.33 14 8l-3.33-3.33M14 8H6" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
@@ -249,7 +251,7 @@ export function TaskCheckIcon() {
 
 export function ArrowLeftIcon() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="rtl:-scale-x-100">
       <path d="M12.67 8H3.33M8 12.67 3.33 8 8 3.33" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )

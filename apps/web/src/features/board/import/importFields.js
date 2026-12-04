@@ -1,3 +1,5 @@
+import i18n, { getLocale } from '../../../i18n/index.js'
+
 // US-33: the task fields a CSV column can fill, in the order the mapping step lists them
 // (docs/api-contract.md, Import contract). Phase joins the list once the US-20 routes are live.
 export const IMPORT_FIELDS = [
@@ -9,7 +11,17 @@ export const IMPORT_FIELDS = [
   { value: 'assignees', label: 'Assignees', hint: 'Usernames separated by commas' },
 ]
 
-export const fieldLabel = (value) => IMPORT_FIELDS.find((field) => field.value === value)?.label ?? value
+export function fieldLabel(value) {
+  const key = `workspace:import.fields.${value}`
+  if (i18n.exists(key)) return i18n.t(key)
+  return IMPORT_FIELDS.find((field) => field.value === value)?.label ?? value
+}
+
+export function fieldHint(value) {
+  const key = `workspace:import.fields.${value}Hint`
+  if (i18n.exists(key)) return i18n.t(key)
+  return IMPORT_FIELDS.find((field) => field.value === value)?.hint ?? ''
+}
 
 export const MAX_IMPORT_BYTES = 1_000_000
 
@@ -21,7 +33,10 @@ export function mappingProblems(mapping, columns) {
   mapping.forEach((field, index) => {
     if (!field) return
     if (field in firstColumn) {
-      columnErrors[index] = `${fieldLabel(field)} is already filled by “${columns[firstColumn[field]]}”. Choose another field or Ignore.`
+      columnErrors[index] = i18n.t('workspace:import.mapping.duplicateColumnError', {
+        field: fieldLabel(field),
+        column: columns[firstColumn[field]],
+      })
     } else {
       firstColumn[field] = index
     }
@@ -37,3 +52,14 @@ export const EXAMPLE_CSV = [
   'Design the login screen,,In Progress,Medium,2026-12-04,',
   'Collect user feedback,Ask five classmates to try the board,To Do,Low,,',
 ].join('\r\n')
+
+export const EXAMPLE_CSV_AR = [
+  'العنوان,الوصف,الحالة,الأولوية,تاريخ الاستحقاق,المكلَّفون',
+  'كتابة ميثاق المشروع,الأهداف والنطاق للاجتماع الأول,مكتملة,عالية,2026-12-01,',
+  'تصميم شاشة تسجيل الدخول,,قيد التنفيذ,متوسطة,2026-12-04,',
+  'جمع ملاحظات المستخدمين,اطلب من خمسة زملاء تجربة اللوحة,للتنفيذ,منخفضة,,',
+].join('\r\n')
+
+export function exampleCsvForLocale() {
+  return getLocale() === 'ar' ? `\uFEFF${EXAMPLE_CSV_AR}` : EXAMPLE_CSV
+}

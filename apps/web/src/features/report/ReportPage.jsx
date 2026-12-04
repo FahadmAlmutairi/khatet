@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useOutletContext } from 'react-router'
 import { reportAvailable, reportScheduleAvailable } from '../../api/config.js'
 import { errorMessage } from '../../api/errors.js'
@@ -11,26 +12,27 @@ import SegmentedControl from '../../components/ui/SegmentedControl.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
 import { EmptyState, ErrorState, LoadingState, Notice } from '../../components/ui/States.jsx'
 import { useTakingLong } from '../../components/ui/useTakingLong.js'
-import { formatTimestamp } from '../../lib/domain.js'
+import { formatTimestamp, statusLabel } from '../../lib/domain.js'
 import ReportContent from './ReportContent.jsx'
 
 // US-31: the owner generates an AI report and every member reads it, newest first, with the
 // earlier reports one click away (Figma: AI Reports / Saved reports, 268:436).
 // The report only reads the project; nothing on this page changes tasks, dates or people.
 export default function ReportPage() {
+  const { t } = useTranslation('features')
   const { project } = useOutletContext()
   const isOwner = project.role === 'OWNER'
   const reports = useReports(project.id, { enabled: reportAvailable })
   const generate = useGenerateReport(project.id)
   const [selectedId, setSelectedId] = useState(null)
   const historyId = useId()
-  useDocumentTitle('Reports', project.name)
+  useDocumentTitle(t('report.title'), project.name)
 
   if (!reportAvailable) {
     return (
       <section className="flex flex-col gap-3">
-        <h1 className="text-title font-bold text-body">Reports</h1>
-        <p className="text-muted">Reports are not available yet.</p>
+        <h1 className="text-title font-bold text-body">{t('report.title')}</h1>
+        <p className="text-muted">{t('report.unavailable')}</p>
       </section>
     )
   }
@@ -46,7 +48,7 @@ export default function ReportPage() {
       data-tour="generate-report"
     >
       <SparkleIcon />
-      {shown ? 'Generate new report' : 'Generate report'}
+      {shown ? t('report.generateNew') : t('report.generate')}
     </Button>
   )
 
@@ -54,10 +56,10 @@ export default function ReportPage() {
     <section className={`flex w-full flex-col gap-6 ${hasHistory ? 'max-w-6xl' : 'max-w-3xl'}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-title font-bold text-body">Reports</h1>
+          <h1 className="text-title font-bold text-body">{t('report.title')}</h1>
           {shown && (
             <p id="report-meta" className="flex flex-wrap items-center gap-2 text-sm text-muted">
-              {reportByline(shown)}
+              {reportByline(shown, t)}
               {isAutomatic(shown) && <AutomaticTag />}
             </p>
           )}
@@ -72,13 +74,13 @@ export default function ReportPage() {
 
       {!generate.isPending && (
         <>
-          {reports.isPending && <LoadingState label="Loading the report" />}
+          {reports.isPending && <LoadingState label={t('report.loading')} />}
           {reports.isError && (
-            <ErrorState title="The report could not be loaded" message={errorMessage(reports.error)} onRetry={() => reports.refetch()} />
+            <ErrorState title={t('report.loadError')} message={errorMessage(reports.error)} onRetry={() => reports.refetch()} />
           )}
           {reports.isSuccess && !shown && (
-            <EmptyState title="No report yet" action={isOwner ? generateButton : undefined}>
-              {isOwner ? null : 'The project owner can generate one.'}
+            <EmptyState title={t('report.emptyTitle')} action={isOwner ? generateButton : undefined}>
+              {isOwner ? null : t('report.emptyMember')}
             </EmptyState>
           )}
           {shown && (
@@ -93,7 +95,7 @@ export default function ReportPage() {
                 />
                 <p className="flex items-center gap-2 text-xs text-muted">
                   <InfoIcon />
-                  The AI can be wrong. It never changes your project.
+                  {t('report.disclaimer')}
                 </p>
               </article>
             </div>
@@ -109,36 +111,41 @@ function isAutomatic(report) {
   return report.trigger === 'AUTOMATIC'
 }
 
-function reportByline(report) {
+function reportByline(report, t) {
   return isAutomatic(report)
-    ? `Generated automatically ${formatTimestamp(report.createdAt)}`
-    : `Generated ${formatTimestamp(report.createdAt)} by ${report.createdBy?.username ?? 'unknown'}`
+    ? t('report.generatedAuto', { time: formatTimestamp(report.createdAt) })
+    : t('report.generatedBy', { time: formatTimestamp(report.createdAt), username: report.createdBy?.username ?? 'unknown' })
 }
 
 function AutomaticTag() {
-  return <span className="rounded-full bg-nav-active px-2 py-0.5 text-xs font-medium text-heading">Automatic</span>
+  const { t } = useTranslation('features')
+  return <span className="rounded-full bg-nav-active px-2 py-0.5 text-xs font-medium text-heading">{t('report.automatic')}</span>
 }
 
-function reportLabel(report, index) {
-  return `${formatTimestamp(report.createdAt)}${isAutomatic(report) ? ' · Automatic' : ''}${index === 0 ? ' · Latest' : ''}`
+function reportLabel(report, index, t) {
+  return `${formatTimestamp(report.createdAt)}${isAutomatic(report) ? ` · ${t('report.automatic')}` : ''}${index === 0 ? ` · ${t('report.latest')}` : ''}`
 }
-
-const FREQUENCIES = [
-  ['DISABLED', 'Off'],
-  ['WEEKLY', 'Weekly'],
-  ['MONTHLY', 'Monthly'],
-]
-
-const FREQUENCY_TEXT = { DISABLED: 'Off', WEEKLY: 'Weekly', MONTHLY: 'Monthly' }
 
 // US-32: the owner has a report written every week or month; it lands in the same list as the
 // ones made by hand and the owner gets a notification. Members see the setting as text.
 function AutomaticReports({ projectId, isOwner, wide }) {
+  const { t } = useTranslation(['features', 'common'])
   const schedule = useReportSchedule(projectId)
   const update = useUpdateReportSchedule(projectId)
   const toast = useToast()
   const frequency = schedule.data?.frequency ?? 'DISABLED'
   const nextRunAt = update.isPending ? null : schedule.data?.nextRunAt
+
+  const frequencies = [
+    ['DISABLED', t('features:report.freqOff')],
+    ['WEEKLY', t('features:report.freqWeekly')],
+    ['MONTHLY', t('features:report.freqMonthly')],
+  ]
+  const frequencyText = {
+    DISABLED: t('features:report.freqOff'),
+    WEEKLY: t('features:report.freqWeekly'),
+    MONTHLY: t('features:report.freqMonthly'),
+  }
 
   function choose(next) {
     if (next === frequency) return
@@ -148,21 +155,23 @@ function AutomaticReports({ projectId, isOwner, wide }) {
   let detail
   if (schedule.isError) detail = errorMessage(schedule.error)
   else if (frequency === 'DISABLED') {
-    detail = isOwner ? 'Reports are written only when you generate one.' : 'Reports are written when the owner generates one.'
-  } else if (!nextRunAt) detail = 'Setting the next report…'
-  else if (isOwner) detail = `Next report ${formatTimestamp(nextRunAt)}. You get a notification when it is ready.`
-  else detail = `Next report ${formatTimestamp(nextRunAt)}.`
+    detail = isOwner ? t('features:report.autoOffOwner') : t('features:report.autoOffMember')
+  } else if (!nextRunAt) detail = t('features:report.autoSettingNext')
+  else if (isOwner) detail = t('features:report.autoNextOwner', { time: formatTimestamp(nextRunAt) })
+  else detail = t('features:report.autoNextMember', { time: formatTimestamp(nextRunAt) })
 
   return (
     <section aria-labelledby="automatic-reports-title" className={`flex flex-col gap-3 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5 ${wide ? 'lg:max-w-[64.5rem]' : ''}`}>
       <div className="flex min-w-0 flex-col gap-0.5">
         <h2 id="automatic-reports-title" className="text-base font-semibold text-heading">
-          Automatic reports{!isOwner && schedule.isSuccess ? `: ${FREQUENCY_TEXT[frequency]}` : ''}
+          {!isOwner && schedule.isSuccess
+            ? t('features:report.autoTitleMember', { frequency: frequencyText[frequency] })
+            : t('features:report.autoTitle')}
         </h2>
-        <p className={`text-sm ${schedule.isError ? 'text-blocked' : 'text-muted'}`}>{schedule.isPending ? 'Loading…' : detail}</p>
+        <p className={`text-sm ${schedule.isError ? 'text-blocked' : 'text-muted'}`}>{schedule.isPending ? t('common:states.loading') : detail}</p>
       </div>
       {isOwner && schedule.isSuccess && (
-        <SegmentedControl label="Automatic reports" options={FREQUENCIES} value={frequency} onChange={choose} />
+        <SegmentedControl label={t('features:report.autoTitle')} options={frequencies} value={frequency} onChange={choose} />
       )}
     </section>
   )
@@ -170,13 +179,14 @@ function AutomaticReports({ projectId, isOwner, wide }) {
 
 // Earlier reports: a list beside the report on wide screens, a select above it on phones.
 function ReportHistory({ id, reports, selected, onSelect }) {
+  const { t } = useTranslation('features')
   return (
     <nav aria-labelledby={`${id}-title`} className="flex flex-col gap-2">
       <h2 id={`${id}-title`} className="text-sm font-semibold text-heading">
-        Reports · {reports.length}
+        {t('report.historyCount', { count: reports.length })}
       </h2>
       <label htmlFor={`${id}-select`} className="sr-only">
-        Choose a report
+        {t('report.chooseReport')}
       </label>
       <select
         id={`${id}-select`}
@@ -186,7 +196,7 @@ function ReportHistory({ id, reports, selected, onSelect }) {
       >
         {reports.map((report, index) => (
           <option key={report.id} value={report.id}>
-            {reportLabel(report, index)}
+            {reportLabel(report, index, t)}
           </option>
         ))}
       </select>
@@ -199,15 +209,17 @@ function ReportHistory({ id, reports, selected, onSelect }) {
                 type="button"
                 aria-current={current ? 'true' : undefined}
                 onClick={() => onSelect(report.id)}
-                className={`card-lift flex w-full flex-col gap-0.5 rounded-[10px] border px-3 py-2.5 text-left transition-colors ${
+                className={`card-lift flex w-full flex-col gap-0.5 rounded-[10px] border px-3 py-2.5 text-start transition-colors ${
                   current ? 'border-[#668a66] bg-nav-active' : 'border-line bg-white hover:bg-surface'
                 }`}
               >
                 <span className="text-sm font-medium text-body">
                   {formatTimestamp(report.createdAt)}
-                  {index === 0 && <span className="font-normal text-muted"> · Latest</span>}
+                  {index === 0 && <span className="font-normal text-muted"> · {t('report.latest')}</span>}
                 </span>
-                <span className="text-xs text-muted">{isAutomatic(report) ? 'Automatic' : `by ${report.createdBy?.username ?? 'unknown'}`}</span>
+                <span className="text-xs text-muted">
+                  {isAutomatic(report) ? t('report.automatic') : t('report.byUser', { username: report.createdBy?.username ?? 'unknown' })}
+                </span>
               </button>
             </li>
           )
@@ -219,20 +231,21 @@ function ReportHistory({ id, reports, selected, onSelect }) {
 
 // Figma: AI report / Project snapshot. Counted from the board now, so it is always current.
 function Snapshot({ projectId }) {
+  const { t } = useTranslation(['features', 'common'])
   const tasks = useTasks(projectId)
   if (!tasks.data) return null
   const stats = projectStats(tasks.data)
   const tiles = [
-    { label: 'Done', value: stats.done },
-    { label: 'In progress', value: stats.byStatus.IN_PROGRESS },
-    { label: 'Ready for review', value: stats.byStatus.READY_FOR_REVIEW },
-    { label: 'Blocked', value: stats.blocked.length, alert: true },
-    { label: 'Overdue', value: stats.overdue.length, alert: true },
+    { label: statusLabel('DONE'), value: stats.done },
+    { label: statusLabel('IN_PROGRESS'), value: stats.byStatus.IN_PROGRESS },
+    { label: statusLabel('READY_FOR_REVIEW'), value: stats.byStatus.READY_FOR_REVIEW },
+    { label: t('common:status.blocked'), value: stats.blocked.length, alert: true },
+    { label: t('common:status.overdue'), value: stats.overdue.length, alert: true },
   ]
   return (
     <section aria-labelledby="snapshot-title" className="flex flex-col gap-2">
       <h2 id="snapshot-title" className="text-sm font-semibold text-heading">
-        On the board now
+        {t('features:report.snapshotTitle')}
       </h2>
       <dl className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {tiles.map((tile) => (
@@ -248,30 +261,32 @@ function Snapshot({ projectId }) {
 
 // NFR-17: the report comes back within 30 seconds, so the wait says so from the start.
 function Generating() {
+  const { t } = useTranslation('features')
   const slow = useTakingLong(true, 15_000)
   return (
     <div role="status" className="flex flex-col gap-2 rounded-xl border border-line bg-white p-6">
       <div className="flex items-center gap-3 font-medium text-heading">
         <Spinner className="size-5" />
-        Writing the report…
+        {t('report.writing')}
       </div>
-      {slow && <p className="pl-8 text-sm text-muted">Still working. Reports take up to 30 seconds.</p>}
+      {slow && <p className="ps-8 text-sm text-muted">{t('report.stillWorking')}</p>}
     </div>
   )
 }
 
 function GenerateError({ error, onRetry }) {
+  const { t } = useTranslation('features')
   if (error?.code === 'REPORT_TOO_SOON') {
     const next = error.nextAllowedAt ? formatTimestamp(error.nextAllowedAt) : null
     return (
       <div role="alert">
         <Notice tone="warning">
-          A report was generated less than 10 minutes ago.{' '}
-          {next ? `You can generate the next one after ${next}.` : 'Try again in a few minutes.'}
+          {t('report.tooSoon')}{' '}
+          {next ? t('report.tooSoonNext', { time: next }) : t('report.tooSoonRetry')}
         </Notice>
       </div>
     )
   }
   // AI_TIMEOUT, AI_BUSY, AI_QUOTA, AI_FAILED and the rest come with a message that is safe to show.
-  return <ErrorState title="The report could not be generated" message={errorMessage(error)} onRetry={onRetry} />
+  return <ErrorState title={t('report.generateError')} message={errorMessage(error)} onRetry={onRetry} />
 }

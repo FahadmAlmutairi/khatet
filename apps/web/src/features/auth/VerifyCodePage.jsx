@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { errorMessage, fieldError } from '../../api/errors.js'
 import { useRequestCode, useVerifyCode } from '../../api/hooks.js'
@@ -7,12 +8,13 @@ import Button, { Spinner } from '../../components/ui/Button.jsx'
 import AuthLayout from './AuthLayout.jsx'
 import CodeInput, { LENGTH as CODE_LENGTH } from './CodeInput.jsx'
 import { FieldError } from '../../components/ui/Field.jsx'
-import { useTakingLong, WAKING_UP } from '../../components/ui/useTakingLong.js'
+import { useTakingLong } from '../../components/ui/useTakingLong.js'
 
 // Supabase sends at most one code a minute to the same address.
 const RESEND_SECONDS = 60
 
 export default function VerifyCodePage() {
+  const { t } = useTranslation(['auth', 'common'])
   const navigate = useNavigate()
   const email = useLocation().state?.email
   const verify = useVerifyCode()
@@ -70,16 +72,17 @@ export default function VerifyCodePage() {
   }
 
   const codeError = fieldError(verify.error, 'code')
+  const countdown = `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, '0')}`
 
   return (
-    <AuthLayout title="Check your email">
+    <AuthLayout title={t('auth:verify.title')}>
       <p className="text-sm leading-[21px] text-muted">
-        We sent a 6-digit code to {email}. It expires in 10 minutes.
+        {t('auth:verify.sentTo', { email })}
       </p>
       <p className="-my-3 flex min-h-11 items-center gap-1 text-label font-semibold text-heading">
-        Wrong email?
+        {t('auth:verify.wrongEmail')}
         <Link to="/sign-in" className="inline-flex min-h-11 items-center font-medium text-action underline underline-offset-2 hover:text-heading">
-          Change it
+          {t('auth:verify.changeIt')}
         </Link>
       </p>
       <form onSubmit={submit} noValidate className="flex flex-col gap-6">
@@ -88,21 +91,21 @@ export default function VerifyCodePage() {
           <FieldError role="alert">{errorMessage(verify.error)}</FieldError>
         )}
         <Button type="submit" loading={verify.isPending} fullOnPhone className="w-full max-sm:h-12">
-          Verify code
+          {t('auth:verify.verifyCode')}
         </Button>
         {verifyIsSlow && (
           <p role="status" className="-mt-3 text-center text-label text-muted">
-            {WAKING_UP}
+            {t('common:states.takingLong')}
           </p>
         )}
       </form>
       {/* Only the moment a new code can be requested is announced, not every second. */}
       <p className="sr-only" aria-live="polite">
-        {secondsLeft > 0 ? '' : 'You can now request a new code.'}
+        {secondsLeft > 0 ? '' : t('auth:verify.canRequestNow')}
       </p>
       <div className="-mt-1 flex justify-center text-label text-muted">
         {secondsLeft > 0 ? (
-          <p>You can ask for a new code in {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')}.</p>
+          <p>{t('auth:verify.waitTimer', { time: countdown })}</p>
         ) : (
           <button
             type="button"
@@ -111,7 +114,7 @@ export default function VerifyCodePage() {
             className="-my-3 inline-flex min-h-11 items-center gap-2 font-semibold text-action hover:underline"
           >
             {resend.isPending && <Spinner />}
-            Send a new code
+            {t('auth:verify.sendNewCode')}
           </button>
         )}
       </div>

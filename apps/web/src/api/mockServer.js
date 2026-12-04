@@ -870,6 +870,22 @@ export function sendMessage(projectId, text) {
     if (outside.length) throw invalid([{ field: 'text', message: 'A mentioned task is not in this project.' }])
     const message = { id: newId('m'), projectId, authorId: membership.userId, text: value, createdAt: now() }
     db.messages.push(message)
+    const mentioned = [...new Set([...value.matchAll(/(^|[^\w@])@([a-z0-9_]{3,20})(?!\w)/gi)].map((m) => m[2].toLowerCase()))]
+    for (const username of mentioned) {
+      const user = db.users.find((item) => item.username === username)
+      if (!user || user.id === membership.userId) continue
+      const isMember = db.members.some((item) => item.projectId === projectId && item.userId === user.id)
+      if (!isMember) continue
+      db.notifications.unshift({
+        id: newId('n'),
+        userId: user.id,
+        type: 'CHAT_MENTION',
+        projectId,
+        actorId: membership.userId,
+        read: false,
+        createdAt: message.createdAt,
+      })
+    }
     return serializeMessage(message)
   })
 }

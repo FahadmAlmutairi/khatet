@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { closestCenter, DndContext, MouseSensor, TouchSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -9,6 +10,7 @@ import { inertOthers } from '../lib/inertOthers.js'
 import { useMe, useProjects, useSignOut } from '../api/hooks.js'
 import Avatar from '../components/Avatar.jsx'
 import { BoardIcon, ChevronIcon, TimelineIcon, HistoryIcon, OverviewIcon, ReportIcon, CloseIcon, HomeIcon, MembersIcon, MenuIcon, PanelLeftIcon, PlusIcon, SettingsIcon, SignOutIcon } from '../components/icons.jsx'
+import LanguageToggle from '../components/LanguageToggle.jsx'
 import Logo from '../components/Logo.jsx'
 import Button from '../components/ui/Button.jsx'
 import Dialog from '../components/ui/Dialog.jsx'
@@ -17,14 +19,15 @@ import { useLeaveDemo } from '../features/demo/demo.js'
 import ProductTour from '../features/demo/ProductTour.jsx'
 import NotificationsButton from '../features/notifications/NotificationsButton.jsx'
 import { useProjectOrder } from '../features/projects/projectOrder.js'
+import { isRtl } from '../i18n/index.js'
 import { EASE } from '../lib/motion.js'
 
 // Sizes and colours from the Figma "Project Sidebar" (page 08, Board 324:778).
 // In the phone sidebar the current page also gets a Semi Bold label and a 3px green bar on
-// its left edge, so colour is not the only sign of where you are (Figma: Mobile Sidebar Overlay).
+// its start edge, so colour is not the only sign of where you are (Figma: Mobile Sidebar Overlay).
 function activeClass(mobile) {
   return mobile
-    ? 'bg-nav-active font-semibold text-[#26352a] shadow-[inset_3px_0_0_var(--color-action)]'
+    ? 'bg-nav-active font-semibold text-[#26352a] shadow-[inset_3px_0_0_var(--color-action)] rtl:shadow-[inset_-3px_0_0_var(--color-action)]'
     : 'bg-nav-active font-medium text-[#26352a]'
 }
 
@@ -39,6 +42,7 @@ const keepInColumn = ({ transform }) => ({ ...transform, x: 0 })
 // One project in the sidebar. Dragging it with a mouse or a long press, or Alt+Up/Down on the keyboard
 // (WCAG 2.5.7), moves it to a new place in the list.
 function SortableProject({ project, current, open, mobile, onNavigate, onToggle, onKeyMove, draggedRef }) {
+  const { t } = useTranslation('shell')
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: project.id })
   const listId = `project-pages-${project.id}`
 
@@ -65,7 +69,7 @@ function SortableProject({ project, current, open, mobile, onNavigate, onToggle,
         aria-controls={listId}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         aria-describedby="project-reorder-hint"
-        className={`flex h-11 w-full touch-manipulation items-center gap-2 rounded-lg p-2 text-left text-sm font-medium lg:h-10 text-[#26352a] ${
+        className={`flex h-11 w-full touch-manipulation items-center gap-2 rounded-lg p-2 text-start text-sm font-medium lg:h-10 text-[#26352a] ${
           isDragging ? 'cursor-grabbing' : 'cursor-pointer'
         } ${current ? 'bg-[#f7faf6]' : 'hover:bg-surface'}`}
       >
@@ -77,58 +81,58 @@ function SortableProject({ project, current, open, mobile, onNavigate, onToggle,
         >
           {project.name.charAt(0).toUpperCase()}
         </span>
-        <span className="flex-1 truncate">{project.name}</span>
+        <span className="flex-1 truncate"><bdi>{project.name}</bdi></span>
         <span aria-hidden="true" className="text-[#78847a]">
           <ChevronIcon direction={open ? 'up' : 'down'} size={14} />
         </span>
       </button>
       {open && (
-        <ul id={listId} className="motion-reveal mt-2 flex flex-col gap-1 pl-6">
+        <ul id={listId} className="motion-reveal mt-2 flex flex-col gap-1 ps-6">
           <li>
             <NavLink to={`/projects/${project.id}/overview`} className={subNavClass(mobile)} onClick={onNavigate}>
               <OverviewIcon />
-              Overview
+              {t('nav.overview')}
             </NavLink>
           </li>
           <li>
             <NavLink to={`/projects/${project.id}/board`} className={subNavClass(mobile)} onClick={onNavigate}>
               <BoardIcon />
-              Board
+              {t('nav.board')}
             </NavLink>
           </li>
           {timelineAvailable && (
             <li>
               <NavLink to={`/projects/${project.id}/timeline`} className={subNavClass(mobile)} onClick={onNavigate}>
                 <TimelineIcon />
-                Timeline
+                {t('nav.timeline')}
               </NavLink>
             </li>
           )}
           <li>
             <NavLink to={`/projects/${project.id}/members`} className={subNavClass(mobile)} onClick={onNavigate}>
               <MembersIcon />
-              Members
+              {t('nav.members')}
             </NavLink>
           </li>
           {reportAvailable && (
             <li>
               <NavLink to={`/projects/${project.id}/report`} className={subNavClass(mobile)} onClick={onNavigate}>
                 <ReportIcon />
-                Reports
+                {t('nav.reports')}
               </NavLink>
             </li>
           )}
           <li>
             <NavLink to={`/projects/${project.id}/log`} className={subNavClass(mobile)} onClick={onNavigate}>
               <HistoryIcon />
-              Project log
+              {t('nav.projectLog')}
             </NavLink>
           </li>
           {project.role === 'OWNER' && apiReady.projectSettings && (
             <li>
               <NavLink to={`/projects/${project.id}/settings`} className={subNavClass(mobile)} onClick={onNavigate}>
                 <SettingsIcon />
-                Project settings
+                {t('nav.projectSettings')}
               </NavLink>
             </li>
           )}
@@ -139,6 +143,7 @@ function SortableProject({ project, current, open, mobile, onNavigate, onToggle,
 }
 
 function Sidebar({ onNavigate, onSignOut, openProjects, onToggleProject, mobile = false }) {
+  const { t } = useTranslation('shell')
   const { projectId } = useParams()
   const me = useMe()
   const order = useProjectOrder(useProjects().data, me.data?.id)
@@ -172,7 +177,7 @@ function Sidebar({ onNavigate, onSignOut, openProjects, onToggleProject, mobile 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-6">
       {/* The padding, taken back by the negative margin, leaves room for focus rings inside the scrolling area. */}
-      <nav aria-label="Main" className="-m-1.5 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-1.5">
+      <nav aria-label={t('nav.mainLabel')} className="-m-1.5 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-1.5">
         <NavLink
           to="/projects"
           end
@@ -182,23 +187,23 @@ function Sidebar({ onNavigate, onSignOut, openProjects, onToggleProject, mobile 
           }
         >
           <HomeIcon />
-          Home
+          {t('nav.home')}
         </NavLink>
 
         <div className="flex shrink-0 flex-col gap-2">
           <div className="flex h-6 items-center justify-between">
-            <h2 className="text-xs font-medium tracking-[1px] text-muted uppercase">Projects</h2>
+            <h2 className="text-xs font-medium tracking-[1px] text-muted uppercase">{t('nav.projects')}</h2>
             <Link
               to="/projects?new=project"
               onClick={onNavigate}
-              aria-label="Create project"
+              aria-label={t('nav.createProject')}
               className="inline-flex size-11 items-center justify-center rounded-md text-[#879388] lg:size-6 hover:bg-surface hover:text-heading"
             >
               <PlusIcon />
             </Link>
           </div>
           <span id="project-reorder-hint" hidden>
-            Drag, or press Alt with the up or down arrow, to change the order.
+            {t('nav.reorderHint')}
           </span>
           {order.projects && (
             <DndContext
@@ -208,10 +213,10 @@ function Sidebar({ onNavigate, onSignOut, openProjects, onToggleProject, mobile 
               onDragEnd={onDragEnd}
               accessibility={{
                 announcements: {
-                  onDragStart: ({ active }) => `Picked up ${names.get(active.id)}.`,
+                  onDragStart: ({ active }) => t('nav.pickedUp', { name: names.get(active.id) }),
                   onDragOver: () => undefined,
-                  onDragEnd: ({ active }) => `${names.get(active.id)} was moved.`,
-                  onDragCancel: ({ active }) => `Moving ${names.get(active.id)} was cancelled.`,
+                  onDragEnd: ({ active }) => t('nav.moved', { name: names.get(active.id) }),
+                  onDragCancel: ({ active }) => t('nav.moveCancelled', { name: names.get(active.id) }),
                 },
               }}
             >
@@ -246,19 +251,19 @@ function Sidebar({ onNavigate, onSignOut, openProjects, onToggleProject, mobile 
           }
         >
           <SettingsIcon />
-          Settings
+          {t('nav.settings')}
         </NavLink>
         <button
           type="button"
           onClick={onSignOut}
-          className="flex h-11 w-full items-center gap-2 rounded-lg px-2 lg:h-9 text-left text-sm text-nav hover:bg-surface"
+          className="flex h-11 w-full items-center gap-2 rounded-lg px-2 lg:h-9 text-start text-sm text-nav hover:bg-surface"
         >
           <SignOutIcon />
-          Sign out
+          {t('nav.signOut')}
         </button>
         <div className="flex h-10 items-center gap-2">
           {me.data && <Avatar username={me.data.username} />}
-          <span className="truncate text-sm font-medium text-body">{me.data?.username}</span>
+          <span className="truncate text-sm font-medium text-body"><bdi>{me.data?.username}</bdi></span>
         </div>
       </div>
     </div>
@@ -270,7 +275,7 @@ function RailTip({ children }) {
   return (
     <span
       aria-hidden="true"
-      className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 -translate-y-1/2 rounded-md bg-heading px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+      className="pointer-events-none absolute top-1/2 start-full z-50 ms-3 -translate-y-1/2 rounded-md bg-heading px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
     >
       {children}
     </span>
@@ -282,25 +287,26 @@ const railItem = 'group relative inline-flex size-10 cursor-pointer items-center
 // Collapsed desktop sidebar (like ChatGPT): the logo, Home, one tile per project and the user.
 // Hovering the logo turns it into the open button; clicking any empty part of the rail opens it too.
 function Rail({ onExpand, onOpenProject, expandButtonRef }) {
+  const { t } = useTranslation('shell')
   const { projectId } = useParams()
   const me = useMe()
   const projects = useProjectOrder(useProjects().data, me.data?.id).projects
 
   return (
     <aside
-      aria-label="Sidebar"
+      aria-label={t('nav.sidebarLabel')}
       onClick={(event) => {
         if (!event.target.closest('a, button')) onExpand()
       }}
-      className="sidebar-enter sticky top-0 z-30 hidden h-dvh w-16 shrink-0 cursor-e-resize flex-col items-center gap-4 border-r border-line bg-white py-3 lg:flex"
+      className="sidebar-enter sticky top-0 z-30 hidden h-dvh w-16 shrink-0 cursor-e-resize rtl:cursor-w-resize flex-col items-center gap-4 border-e border-line bg-white py-3 lg:flex"
     >
       <button
         type="button"
         ref={expandButtonRef}
         onClick={onExpand}
-        aria-label="Expand sidebar"
+        aria-label={t('nav.expandSidebar')}
         aria-keyshortcuts={'Control+\\ Meta+\\'}
-        className={railItem.replace('cursor-pointer', 'cursor-e-resize')}
+        className={railItem.replace('cursor-pointer', 'cursor-e-resize rtl:cursor-w-resize')}
       >
         <span className="inline-flex group-hover:hidden group-focus-visible:hidden">
           <Logo label="" size={28} />
@@ -308,12 +314,12 @@ function Rail({ onExpand, onOpenProject, expandButtonRef }) {
         <span className="hidden group-hover:inline-flex group-focus-visible:inline-flex">
           <PanelLeftIcon />
         </span>
-        <RailTip>Open sidebar</RailTip>
+        <RailTip>{t('nav.openSidebar')}</RailTip>
       </button>
-      <nav aria-label="Main" className="flex flex-col items-center gap-2">
-        <NavLink to="/projects" end aria-label="Home" className={({ isActive }) => `${railItem} ${isActive ? 'bg-nav-active text-heading' : ''}`}>
+      <nav aria-label={t('nav.mainLabel')} className="flex flex-col items-center gap-2">
+        <NavLink to="/projects" end aria-label={t('nav.home')} className={({ isActive }) => `${railItem} ${isActive ? 'bg-nav-active text-heading' : ''}`}>
           <HomeIcon />
-          <RailTip>Home</RailTip>
+          <RailTip>{t('nav.home')}</RailTip>
         </NavLink>
         {projects?.map((project) => {
           const current = project.id === projectId
@@ -339,9 +345,9 @@ function Rail({ onExpand, onOpenProject, expandButtonRef }) {
           )
         })}
       </nav>
-      <NavLink to="/account" aria-label="Settings" className={({ isActive }) => `mt-auto ${railItem} ${isActive ? 'bg-nav-active' : ''}`}>
+      <NavLink to="/account" aria-label={t('nav.settings')} className={({ isActive }) => `mt-auto ${railItem} ${isActive ? 'bg-nav-active' : ''}`}>
         <SettingsIcon className="size-5" />
-        <RailTip>Settings</RailTip>
+        <RailTip>{t('nav.settings')}</RailTip>
       </NavLink>
     </aside>
   )
@@ -365,6 +371,7 @@ const panelButton = 'inline-flex size-8 items-center justify-center rounded-md t
 // Asked before signing out, so a stray tap does not end the session. It lives here, outside the
 // phone drawer, because iPhone Safari did not show a <dialog> opened from inside that fixed overlay.
 function SignOutDialog({ open, onClose }) {
+  const { t } = useTranslation(['shell', 'common'])
   const signOut = useSignOut()
   const navigate = useNavigate()
   const leaveDemo = useLeaveDemo()
@@ -374,11 +381,11 @@ function SignOutDialog({ open, onClose }) {
       <Dialog
         open={open}
         onClose={onClose}
-        title="Leave the demo?"
+        title={t('shell:signOut.leaveDemoTitle')}
         footer={
           <>
             <Button variant="secondary" onClick={onClose}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
             <Button
               onClick={() => {
@@ -386,12 +393,12 @@ function SignOutDialog({ open, onClose }) {
                 leaveDemo('/')
               }}
             >
-              Leave demo
+              {t('shell:signOut.leaveDemoAction')}
             </Button>
           </>
         }
       >
-        <p className="text-base">The sample project starts fresh the next time you open the demo.</p>
+        <p className="text-base">{t('shell:signOut.leaveDemoBody')}</p>
       </Dialog>
     )
   }
@@ -399,11 +406,11 @@ function SignOutDialog({ open, onClose }) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Sign out of Khatet?"
+      title={t('shell:signOut.title')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button
             loading={signOut.isPending}
@@ -416,17 +423,18 @@ function SignOutDialog({ open, onClose }) {
               })
             }
           >
-            Sign out
+            {t('shell:signOut.action')}
           </Button>
         </>
       }
     >
-      <p className="text-base">You will need a new email code to sign in again.</p>
+      <p className="text-base">{t('shell:signOut.body')}</p>
     </Dialog>
   )
 }
 
 export default function AppShell() {
+  const { t } = useTranslation('shell')
   // The live demo (features/demo) shows a banner and the guided tour over the real screens.
   const demo = isDemoSession()
   const [menuOpen, setMenuOpen] = useState(false)
@@ -450,7 +458,8 @@ export default function AppShell() {
     if (!content?.animate || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
     if (!window.matchMedia?.('(min-width: 64rem)').matches) return
     const shift = SIDEBAR_WIDTH - RAIL_WIDTH
-    content.animate([{ transform: `translateX(${collapsed ? shift : -shift}px)` }, { transform: 'translateX(0)' }], {
+    const sign = isRtl() ? -1 : 1
+    content.animate([{ transform: `translateX(${sign * (collapsed ? shift : -shift)}px)` }, { transform: 'translateX(0)' }], {
       duration: 280,
       easing: EASE,
     })
@@ -541,33 +550,33 @@ export default function AppShell() {
     <div className="flex min-h-dvh bg-surface">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
       >
-        Skip to main content
+        {t('nav.skipToMain')}
       </a>
 
       {/* While the phone sidebar is open the desktop one is not rendered, so element IDs stay unique. */}
       {collapsed && !menuOpen && <Rail onExpand={toggleSidebar} onOpenProject={openProjectFromRail} expandButtonRef={showButtonRef} />}
       {!collapsed && !menuOpen && (
-        <aside className="sidebar-enter sticky top-0 z-30 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 border-r border-line bg-white p-4 lg:flex">
+        <aside className="sidebar-enter sticky top-0 z-30 hidden h-dvh w-[248px] shrink-0 flex-col gap-6 border-e border-line bg-white p-4 lg:flex">
           <div className="flex items-center justify-between">
             <Link to="/projects" className="inline-flex size-8 items-center justify-center">
-              <Logo label="Khatet home" />
+              <Logo label={t('nav.khatetHome')} />
             </Link>
             <button
               type="button"
               ref={hideButtonRef}
               onClick={toggleSidebar}
-              aria-label="Collapse sidebar"
+              aria-label={t('nav.collapseSidebar')}
               aria-keyshortcuts={'Control+\\ Meta+\\'}
-              className={`group relative cursor-w-resize ${panelButton}`}
+              className={`group relative cursor-w-resize rtl:cursor-e-resize ${panelButton}`}
             >
               <PanelLeftIcon />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-full right-0 z-50 mt-2 rounded-md bg-heading px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+                className="pointer-events-none absolute top-full end-0 z-50 mt-2 rounded-md bg-heading px-2.5 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
               >
-                Close sidebar
+                {t('nav.closeSidebar')}
               </span>
             </button>
           </div>
@@ -582,15 +591,15 @@ export default function AppShell() {
             id="mobile-sidebar"
             role="dialog"
             aria-modal="true"
-            aria-label="Sidebar"
-            className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] flex-col gap-6 bg-white p-4 shadow-xl"
+            aria-label={t('nav.sidebarLabel')}
+            className="absolute inset-y-0 start-0 flex w-72 max-w-[85vw] flex-col gap-6 bg-white p-4 shadow-xl"
           >
             <div className="-my-1.5 flex items-center justify-between">
               <Logo />
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
-                aria-label="Close sidebar"
+                aria-label={t('nav.closeSidebar')}
                 className="inline-flex size-11 items-center justify-center rounded-lg text-heading hover:bg-surface"
                 autoFocus
               >
@@ -616,7 +625,7 @@ export default function AppShell() {
             type="button"
             ref={menuButtonRef}
             onClick={() => setMenuOpen(true)}
-            aria-label="Open sidebar"
+            aria-label={t('nav.openSidebar')}
             aria-expanded={menuOpen}
             aria-controls="mobile-sidebar"
             className="inline-flex size-11 items-center justify-center rounded-lg text-heading hover:bg-surface lg:hidden"
@@ -625,10 +634,11 @@ export default function AppShell() {
           </button>
           <span className="flex flex-1 lg:hidden">
             <Link to="/projects" className="inline-flex size-11 items-center justify-center">
-              <Logo label="Khatet home" />
+              <Logo label={t('nav.khatetHome')} />
             </Link>
           </span>
           <span className="hidden flex-1 lg:block" />
+          <LanguageToggle />
           <NotificationsButton />
         </header>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 lg:p-8">

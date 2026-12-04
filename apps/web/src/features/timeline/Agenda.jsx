@@ -1,14 +1,18 @@
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { AvatarStack } from '../../components/Avatar.jsx'
 import StatusIcon from '../../components/StatusIcon.jsx'
 import { formatDueDate, statusLabel } from '../../lib/domain.js'
+import { dateLocale, formatMonthShort } from '../../lib/format.js'
 import { dayNumber, isOverdue, taskLabel } from './timelineData.js'
 
 const DAY_MS = 86_400_000
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
-const weekday = (dateKey) => WEEKDAYS[new Date(dayNumber(dateKey) * DAY_MS).getUTCDay()]
+function weekday(dateKey) {
+  return new Intl.DateTimeFormat(dateLocale(), { weekday: 'short', timeZone: 'UTC' }).format(
+    new Date(dayNumber(dateKey) * DAY_MS),
+  )
+}
 
 // Consecutive items of one month (from timelineList) as days: { date, isToday, tasks }.
 function daysOf(items) {
@@ -30,12 +34,12 @@ export default function Agenda({ projectId, months, today, assignees, compact = 
       {months.map((month) => (
         <section key={month.key} aria-labelledby={compact ? undefined : `agenda-${month.key}`} className="flex flex-col gap-1">
           {!compact && (
-            <h2 id={`agenda-${month.key}`} className="pl-[6.5rem] text-xs font-semibold tracking-wide text-muted uppercase">
+            <h2 id={`agenda-${month.key}`} className="ps-[6.5rem] text-xs font-semibold tracking-wide text-muted uppercase">
               {month.heading}
             </h2>
           )}
           <ol className="relative flex flex-col">
-            <span aria-hidden="true" className="absolute top-3 bottom-3 left-[5rem] w-px bg-line" />
+            <span aria-hidden="true" className="absolute top-3 bottom-3 start-[5rem] w-px bg-line" />
             {daysOf(month.items).map((day) => (
               <Day key={day.date} projectId={projectId} day={day} today={today} assignees={assignees} compact={compact} />
             ))}
@@ -47,27 +51,28 @@ export default function Agenda({ projectId, months, today, assignees, compact = 
 }
 
 function Day({ projectId, day, today, assignees, compact }) {
-  const [, month, date] = day.date.split('-').map(Number)
+  const { t } = useTranslation('features')
+  const [year, month, date] = day.date.split('-').map(Number)
   const past = day.date < today
   return (
-    <li className={`relative flex gap-8 ${compact ? 'py-1' : 'py-1.5'}`} aria-label={day.isToday ? `Today, ${formatDueDate(today)}` : undefined}>
+    <li className={`relative flex gap-8 ${compact ? 'py-1' : 'py-1.5'}`} aria-label={day.isToday ? t('timeline.todayAria', { date: formatDueDate(today) }) : undefined}>
       <span
-        className={`w-16 shrink-0 pt-2 text-right leading-tight ${day.isToday ? 'text-attention' : past ? 'text-muted' : 'text-heading'}`}
+        className={`w-16 shrink-0 pt-2 text-end leading-tight ${day.isToday ? 'text-attention' : past ? 'text-muted' : 'text-heading'}`}
         aria-hidden={day.isToday ? 'true' : undefined}
       >
-        <span className="block text-[11px] font-semibold tracking-wide uppercase">{day.isToday ? 'Today' : weekday(day.date)}</span>
+        <span className="block text-[11px] font-semibold tracking-wide uppercase">{day.isToday ? t('timeline.today') : weekday(day.date)}</span>
         <span className="block text-sm font-semibold">
-          {date} {MONTHS[month - 1]}
+          {date} {formatMonthShort(new Date(year, month - 1, date))}
         </span>
       </span>
       <span
         aria-hidden="true"
-        className={`absolute top-[1.1rem] left-[5rem] -translate-x-1/2 rounded-full ring-4 ring-surface ${
+        className={`absolute top-[1.1rem] start-[5rem] -translate-x-1/2 rtl:translate-x-1/2 rounded-full ring-4 ring-surface ${
           day.isToday ? 'size-3 bg-attention' : past ? 'size-2.5 bg-surface-supporting' : 'size-2.5 bg-action'
         }`}
       />
       <span className="flex min-w-0 flex-1 flex-col gap-2">
-        {day.tasks.length === 0 && <span className="pt-2 text-sm text-muted">Nothing due today</span>}
+        {day.tasks.length === 0 && <span className="pt-2 text-sm text-muted">{t('timeline.nothingDueToday')}</span>}
         {day.tasks.map((task) => (
           <AgendaTask key={task.id} projectId={projectId} task={task} today={today} users={assignees(task)} compact={compact} />
         ))}
@@ -77,6 +82,7 @@ function Day({ projectId, day, today, assignees, compact }) {
 }
 
 function AgendaTask({ projectId, task, today, users, compact }) {
+  const { t } = useTranslation('features')
   const late = isOverdue(task, today)
   return (
     <Link
@@ -88,11 +94,11 @@ function AgendaTask({ projectId, task, today, users, compact }) {
     >
       <StatusIcon status={task.isBlocked ? 'BLOCKED' : task.status} />
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="line-clamp-2 text-sm font-medium break-words text-body">{task.title}</span>
+        <span className="line-clamp-2 text-sm font-medium break-words text-body"><bdi>{task.title}</bdi></span>
         <span className={`truncate text-xs ${late ? 'font-medium text-blocked' : 'text-muted'}`}>
-          {late ? 'Overdue · ' : ''}
+          {late ? t('timeline.overduePrefix') : ''}
           {statusLabel(task.status)}
-          {task.isBlocked ? ' · Blocked' : ''}
+          {task.isBlocked ? t('timeline.blockedSuffix') : ''}
         </span>
       </span>
       {users.length > 0 && <AvatarStack users={users} max={2} />}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useArchivedProject } from '../../api/hooks.js'
@@ -14,20 +15,21 @@ const STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'DONE']
 
 // An archived project: the summary copied when it was archived, and its full project log.
 export default function ArchivedProjectPage() {
+  const { t } = useTranslation('shell')
   const { archivedId } = useParams()
   const archived = useArchivedProject(archivedId)
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const [restoring, setRestoring] = useState(false)
-  useDocumentTitle('Archived project', archived.data?.name)
+  useDocumentTitle(t('archive.pageTitle'), archived.data?.name)
 
-  if (archived.isPending) return <LoadingState label="Opening the archived project" />
+  if (archived.isPending) return <LoadingState label={t('archive.opening')} />
   if (archived.isError) {
     return (
       <div className="mx-auto max-w-xl">
-        <ErrorState title="This archived project could not be opened" message={errorMessage(archived.error)} />
+        <ErrorState title={t('archive.openError')} message={errorMessage(archived.error)} />
         <Link to="/account" className="mt-4 inline-flex min-h-11 items-center font-medium text-action underline">
-          Go to Settings
+          {t('archive.goToSettings')}
         </Link>
       </div>
     )
@@ -40,32 +42,31 @@ export default function ArchivedProjectPage() {
   return (
     <section className="flex w-full max-w-3xl flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="text-title font-bold text-body">{project.name}</h1>
+        <h1 className="text-title font-bold text-body"><bdi>{project.name}</bdi></h1>
         <p className="text-sm text-muted">
-          Archived by {project.archivedByUsername} on {formatShortDate(project.archivedAt)}. The board and chat are
-          closed; the project log below is kept.
+          {t('archive.closedBanner', { username: project.archivedByUsername, date: formatShortDate(project.archivedAt) })}
         </p>
       </div>
 
       <div className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5 sm:p-6">
-        <h2 className="text-base font-semibold text-body">Summary when archived</h2>
-        {summary.description && <p className="text-sm text-body">{summary.description}</p>}
+        <h2 className="text-base font-semibold text-body">{t('archive.summaryHeading')}</h2>
+        {summary.description && <p className="text-sm text-body"><bdi>{summary.description}</bdi></p>}
         <dl className="grid gap-4 text-sm sm:grid-cols-2">
           {summary.members && (
             <div>
-              <dt className="font-medium text-heading">Members</dt>
+              <dt className="font-medium text-heading">{t('archive.members')}</dt>
               <dd className="mt-1 text-body">
                 {summary.members
-                  .map((member) => (member.role === 'OWNER' ? `${member.username} (owner)` : member.username))
+                  .map((member) => (member.role === 'OWNER' ? t('archive.ownerTag', { username: member.username }) : member.username))
                   .join(', ')}
               </dd>
             </div>
           )}
           {tasks && (
             <div>
-              <dt className="font-medium text-heading">Tasks</dt>
+              <dt className="font-medium text-heading">{t('archive.tasks')}</dt>
               <dd className="mt-1 text-body">
-                {tasks.total} in total
+                {t('archive.tasksTotal', { count: tasks.total })}
                 {tasks.total > 0 &&
                   `: ${STATUSES.filter((status) => tasks.byStatus?.[status])
                     .map((status) => `${tasks.byStatus[status]} ${statusLabel(status)}`)
@@ -77,16 +78,16 @@ export default function ArchivedProjectPage() {
         <div className="flex flex-wrap gap-2">
           {project.role === 'OWNER' && (
             <Button variant="secondary" onClick={() => setRestoring(true)} fullOnPhone>
-              Restore project
+              {t('archive.restoreProject')}
             </Button>
           )}
           <Button variant="danger" onClick={() => setDeleting(true)} fullOnPhone>
-            Delete permanently
+            {t('archive.deletePermanently')}
           </Button>
         </div>
       </div>
 
-      <ProjectLog projectId={project.id} heading={<h2 className="text-lg font-semibold text-body">Project log</h2>} />
+      <ProjectLog projectId={project.id} heading={<h2 className="text-lg font-semibold text-body">{t('archive.projectLog')}</h2>} />
 
       <DeleteArchivedDialog
         project={deleting ? project : null}
