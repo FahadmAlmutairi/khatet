@@ -1,0 +1,57 @@
+name: Scheduled AI reports
+
+# US-32: automatic AI reports. The API runs on Render's free plan, which sleeps, so it cannot
+# keep its own timer. Every hour this wakes the API and calls POST /api/internal/scheduled-reports,
+# which writes a report for each project whose weekly or monthly run has passed
+# (docs/api-contract.md, Automatic reports). GitHub can start scheduled runs late; a late run
+# still writes every report that is due.
+#
+# Needs the repository secret CRON_SECRET (Settings > Secrets and variables > Actions > Secrets),
+# the same value as CRON_SECRET on Render. The API URL comes from the repository variable
+# API_URL, like api-keep-awake.yml.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two runs at once; a new run waits for the one in progress.
+concurrency:
+  group: scheduled-reports
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Write due reports
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      API_URL: ${{ vars.API_URL || 'https://khatet.onrender.com' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Check the secret is set
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Add the repository secret CRON_SECRET (the same value as on Render)."
+            exit 1
+          fi
+
+      # A sleeping server can take about a minute to answer, so allow up to two.
+      - name: Wake the API
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 120 --retry 2 --retry-delay 15 \
+            "${API_URL%/}/api/health")
+          echo "API answered $status"
+          [ "$status" = "200" ]
+
+      # No retry here: a retried call could arrive while the first is still writing reports.
+      # Anything that fails is tried again by the next hourly run.
+      - name: Write the reports that are due
+        run: |
+          status=$(curl -sS -o body.txt -w '%{http_code}' --max-time 900 -X POST \
+            -H "X-Cron-Secret: $CRON_SECRET" \
+            "${API_URL%/}/api/internal/scheduled-reports")
+          echo "API answered $status: $(head -c 300 body.txt)"
+          [ "$status" = "200" ]
