@@ -125,3 +125,81 @@ describe('US-33: import tasks, upload and column mapping', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Upload a CSV file' })).not.toBeInTheDocument())
   })
 })
+
+describe('US-33: import tasks, preview, confirm and result', () => {
+  beforeEach(() => resetMockServer({ signedInAs: 'u-fahad' }))
+
+  async function toPreview(user, file) {
+    const dialog = await openImport(user)
+    await upload(user, dialog, file)
+    await within(dialog).findByRole('heading', { name: 'Match the columns' })
+    await user.click(within(dialog).getByRole('button', { name: 'Next: check rows' }))
+    await within(dialog).findByRole('heading', { name: 'Check the rows' })
+    return dialog
+  }
+
+  it('lists every row, with the problems in words first', async () => {
+    const user = userEvent.setup()
+    const dialog = await toPreview(user)
+    expect(within(dialog).getByRole('list', { name: 'Import steps' })).toHaveTextContent('Step 3 of 4: Check rows')
+    const rowList = within(dialog).getByRole('list', { name: 'Rows in the file' })
+    expect(rowList.firstElementChild).toHaveTextContent('Line 4')
+    expect(rowList.firstElementChild).toHaveTextContent('Plan the demo')
+    expect(rowList.firstElementChild).toHaveTextContent('Will be skipped')
+    expect(rowList.firstElementChild).toHaveTextContent(/ghost/)
+    expect(rowList).toHaveTextContent('Write the README')
+    expect(rowList).toHaveTextContent('Check the footer')
+    expect(within(dialog).getByRole('button', { name: 'Import 2 tasks' })).toBeInTheDocument()
+  })
+
+  it('creates only the ready rows and shows the counts', async () => {
+    const user = userEvent.setup()
+    const before = await getTasks('p-khatet')
+    const dialog = await toPreview(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Import 2 tasks' }))
+
+    const heading = await within(dialog).findByRole('heading', { name: '2 tasks imported' })
+    await waitFor(() => expect(heading).toHaveFocus())
+    expect(within(dialog).getByRole('list', { name: 'Import steps' })).toHaveTextContent('Step 4 of 4: Import')
+    expect(within(dialog).getByText(/2 tasks were added to the board\. 1 row was skipped/)).toBeInTheDocument()
+
+    const after = await getTasks('p-khatet')
+    expect(after.length).toBe(before.length + 2)
+    const titles = after.map((task) => task.title)
+    expect(titles).toContain('Write the README')
+    expect(titles).toContain('Check the footer')
+    expect(titles).not.toContain('Plan the demo')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(await screen.findByText('Write the README')).toBeInTheDocument()
+  })
+
+  it('creates nothing on Cancel', async () => {
+    const user = userEvent.setup()
+    const before = (await getTasks('p-khatet')).length
+    const dialog = await toPreview(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect((await getTasks('p-khatet')).length).toBe(before)
+  })
+
+  it('offers no import when no row is ready', async () => {
+    const user = userEvent.setup()
+    const dialog = await toPreview(user, csvFile('Task,Stage\n,Done\nPlan,Later\n'))
+    expect(within(dialog).getByText(/0 of 2 rows are ready to import/)).toBeInTheDocument()
+    expect(within(dialog).getByText('No row is ready to import. Fix the problems in the file and upload it again.')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument()
+  })
+
+  it('shows a failed import and lets the owner try again', async () => {
+    const user = userEvent.setup()
+    const dialog = await toPreview(user)
+    failNextCall('confirmImport', new ApiError({ code: 'NETWORK', message: 'Khatet could not be reached. Check your connection.' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Import 2 tasks' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Khatet could not be reached.')
+    await user.click(within(dialog).getByRole('button', { name: 'Import 2 tasks' }))
+    expect(await within(dialog).findByRole('heading', { name: '2 tasks imported' })).toBeInTheDocument()
+  })
+})
+

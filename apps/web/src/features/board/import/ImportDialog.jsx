@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import Dialog, { MobileBackBar } from '../../../components/ui/Dialog.jsx'
 import ImportMappingStep from './ImportMappingStep.jsx'
 import ImportPreviewStep from './ImportPreviewStep.jsx'
+import ImportResultStep from './ImportResultStep.jsx'
 import ImportUploadStep from './ImportUploadStep.jsx'
 
 const STEPS = ['Upload', 'Match columns', 'Check rows', 'Import']
@@ -15,6 +16,7 @@ export default function ImportDialog({ open, onClose, projectId }) {
   const [upload, setUpload] = useState(null)
   const [mapping, setMapping] = useState(null)
   const [result, setResult] = useState(null)
+  const [outcome, setOutcome] = useState(null)
   const headingRef = useRef(null)
   const headingId = useId()
   const moved = useRef(false)
@@ -35,6 +37,7 @@ export default function ImportDialog({ open, onClose, projectId }) {
     setUpload(null)
     setMapping(null)
     setResult(null)
+    setOutcome(null)
     onClose()
   }
 
@@ -96,7 +99,21 @@ export default function ImportDialog({ open, onClose, projectId }) {
             }}
           />
         )}
-        {step === 2 && result && <ImportPreviewStep {...shared} result={result} onBack={() => go(1)} />}
+        {step === 2 && result && (
+          <ImportPreviewStep
+            {...shared}
+            upload={upload}
+            mapping={mapping}
+            result={result}
+            onBack={() => go(1)}
+            onCancel={close}
+            onImported={(next) => {
+              setOutcome(next)
+              go(3)
+            }}
+          />
+        )}
+        {step === 3 && outcome && <ImportResultStep {...shared} outcome={outcome} onDone={close} />}
       </div>
     </Dialog>
   )
