@@ -25,8 +25,8 @@ export const useRealAuth = Boolean(apiUrl && supabaseUrl && supabaseKey) && env.
 //   Until it ships, the Reports page hides the Automatic reports control.
 // timeline (US-29, Sprint 4): the Timeline page, its sidebar link and the Overview's Timeline card.
 //   Shown again on the live site after the Sprint 3 presentation (30 Nov 2026). Set to false to hide it.
-// imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. Off until the
-//   whole dialog is merged (the preview, confirm and result steps come after upload and mapping).
+// imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. On since the
+//   whole dialog (upload, match columns, check rows, result) is merged. Set to false to hide it.
 export const apiReady = {
   chatSocket: true,
   memberRemoval: true,
@@ -35,7 +35,7 @@ export const apiReady = {
   phases: false,
   timeline: true,
   reportSchedule: false,
-  imports: false,
+  imports: true,
 }
 
 // US-31: the AI report page shows on sample data, and on the live site once its routes are ready.
