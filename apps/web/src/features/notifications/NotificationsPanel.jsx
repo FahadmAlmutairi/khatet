@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useRespondToInvitation } from '../../api/hooks.js'
 import { Spinner } from '../../components/ui/Button.jsx'
 import Dialog from '../../components/ui/Dialog.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
-import { ArrowLeftIcon, MembersIcon, ReportIcon, TaskCheckIcon } from '../../components/icons.jsx'
+import { ArrowLeftIcon, ChatIcon, MembersIcon, ReportIcon, TaskCheckIcon } from '../../components/icons.jsx'
 import { notificationTime } from '../../lib/domain.js'
 
 // Figma: desktop "Notifications / Panel / Populated" (1035:1912) drops down under the bell;
@@ -18,13 +19,14 @@ const largeButton = 'inline-flex h-11 items-center justify-center rounded-contro
 
 // Decline comes first and Accept last, so the main action sits at the end of the row.
 export function InvitationActions({ notification, size = 'small', className = 'flex gap-2' }) {
+  const { t } = useTranslation('shell')
   const respond = useRespondToInvitation()
   const toast = useToast()
 
   if (notification.invitationStatus !== 'PENDING') {
     return (
       <p data-motion="enter" className="text-sm text-muted lg:text-nav">
-        {notification.invitationStatus === 'ACCEPTED' ? 'You joined this project.' : 'You declined this invitation.'}
+        {notification.invitationStatus === 'ACCEPTED' ? t('notifications.joined') : t('notifications.declined')}
       </p>
     )
   }
@@ -34,7 +36,11 @@ export function InvitationActions({ notification, size = 'small', className = 'f
       { invitationId: notification.invitationId, accept },
       {
         onSuccess: () =>
-          toast(accept ? `You joined ${notification.projectName}.` : `You declined the invitation to ${notification.projectName}.`),
+          toast(
+            accept
+              ? t('notifications.joinedToast', { project: notification.projectName })
+              : t('notifications.declinedToast', { project: notification.projectName }),
+          ),
         onError: (error) => toast(errorMessage(error), 'error'),
       },
     )
@@ -50,7 +56,7 @@ export function InvitationActions({ notification, size = 'small', className = 'f
         disabled={busy}
         className={`${button} border border-line bg-white text-heading hover:bg-surface disabled:cursor-not-allowed disabled:text-muted`}
       >
-        Decline
+        {t('notifications.decline')}
       </button>
       <button
         type="button"
@@ -60,7 +66,7 @@ export function InvitationActions({ notification, size = 'small', className = 'f
         className={`${button} gap-2 bg-action text-white hover:bg-heading disabled:cursor-not-allowed`}
       >
         {busy && respond.variables?.accept && <Spinner />}
-        Accept
+        {t('notifications.accept')}
       </button>
     </div>
   )
@@ -70,19 +76,29 @@ function UnreadDot({ className }) {
   return <span aria-hidden="true" className={`shrink-0 rounded-full bg-attention ${className}`} />
 }
 
-function NotificationItem({ notification, onOpenTask, onOpenReport }) {
+function NotificationItem({ notification, onOpenTask, onOpenReport, onOpenChat }) {
+  const { t } = useTranslation('shell')
   const isInvitation = notification.type === 'INVITATION'
   // US-32: an automatic AI report is ready for the owner.
   const isReport = notification.type === 'REPORT_READY'
-  const opensTask = !isInvitation && !isReport && notification.taskTitle
-  const title = isInvitation ? 'Project invitation' : isReport ? 'AI report ready' : 'Task assigned'
-  const body = isInvitation
-    ? `${notification.actorUsername} invited you to join “${notification.projectName}”.`
+  const isMention = notification.type === 'CHAT_MENTION'
+  const opensTask = !isInvitation && !isReport && !isMention && notification.taskTitle
+  const title = isInvitation
+    ? t('notifications.invitationTitle')
     : isReport
-      ? `A new automatic report for “${notification.projectName}” is ready to read.`
-      : notification.taskTitle
-        ? `${notification.actorUsername} assigned you to “${notification.taskTitle}” in ${notification.projectName}.`
-        : `${notification.actorUsername} assigned you a task in ${notification.projectName} that has since been deleted.`
+      ? t('notifications.reportTitle')
+      : isMention
+        ? t('notifications.mentionTitle')
+        : t('notifications.taskAssignedTitle')
+  const body = isInvitation
+    ? t('notifications.invitationBody', { actor: notification.actorUsername, project: notification.projectName })
+    : isReport
+      ? t('notifications.reportBody', { project: notification.projectName })
+      : isMention
+        ? t('notifications.mentionBody', { actor: notification.actorUsername, project: notification.projectName })
+        : notification.taskTitle
+          ? t('notifications.taskAssignedBody', { actor: notification.actorUsername, task: notification.taskTitle, project: notification.projectName })
+          : t('notifications.taskDeletedBody', { actor: notification.actorUsername, project: notification.projectName })
   const time = notificationTime(notification.createdAt)
 
   const copy = (
@@ -94,7 +110,7 @@ function NotificationItem({ notification, onOpenTask, onOpenReport }) {
           <span className={`text-[15px] leading-[18px] lg:text-sm lg:leading-[17px] ${notification.read ? 'font-normal text-muted' : 'font-semibold text-body'}`}>
             {title}
           </span>
-          {!notification.read && <span className="sr-only">(unread)</span>}
+          {!notification.read && <span className="sr-only">{t('notifications.unreadItemSr')}</span>}
         </span>
         <span className="hidden shrink-0 text-xs leading-[15px] text-nav lg:block">{time.short}</span>
       </span>
@@ -115,14 +131,14 @@ function NotificationItem({ notification, onOpenTask, onOpenReport }) {
     >
       {notification.read ? <span aria-hidden="true" className="size-2 shrink-0 lg:hidden" /> : <UnreadDot className="mt-1 size-2 lg:hidden" />}
       <span aria-hidden="true" className={`hidden size-9 shrink-0 items-center justify-center rounded-control bg-nav-active lg:flex ${isInvitation ? 'text-nav' : 'text-action'}`}>
-        {isInvitation ? <MembersIcon /> : isReport ? <ReportIcon /> : <TaskCheckIcon />}
+        {isInvitation ? <MembersIcon /> : isReport ? <ReportIcon /> : isMention ? <ChatIcon /> : <TaskCheckIcon />}
       </span>
       <div className={`flex min-w-0 flex-1 flex-col ${isInvitation ? 'gap-[5px] lg:gap-1.5' : 'gap-[5px] lg:gap-1'}`}>
-        {opensTask || isReport ? (
+        {opensTask || isReport || isMention ? (
           <button
             type="button"
-            onClick={() => (isReport ? onOpenReport(notification) : onOpenTask(notification))}
-            className="flex w-full flex-col gap-[5px] text-left lg:gap-1"
+            onClick={() => (isReport ? onOpenReport(notification) : isMention ? onOpenChat(notification) : onOpenTask(notification))}
+            className="flex w-full flex-col gap-[5px] text-start lg:gap-1"
           >
             {copy}
           </button>
@@ -157,16 +173,17 @@ function CaughtUpBadge() {
 }
 
 // N1: newest first, split into Today and Earlier by the viewer's local date.
-function groupByDay(items) {
+function groupByDay(items, t) {
   const today = new Date().toDateString()
   const groups = [
-    { key: 'today', label: 'Today', items: items.filter((item) => new Date(item.createdAt).toDateString() === today) },
-    { key: 'earlier', label: 'Earlier', items: items.filter((item) => new Date(item.createdAt).toDateString() !== today) },
+    { key: 'today', label: t('shell:notifications.today'), items: items.filter((item) => new Date(item.createdAt).toDateString() === today) },
+    { key: 'earlier', label: t('shell:notifications.earlier'), items: items.filter((item) => new Date(item.createdAt).toDateString() !== today) },
   ]
   return groups.filter((group) => group.items.length > 0)
 }
 
 export default function NotificationsPanel({ open, onClose, query }) {
+  const { t } = useTranslation(['shell', 'common'])
   const navigate = useNavigate()
   const markRead = useMarkNotificationRead()
   const markAll = useMarkAllNotificationsRead()
@@ -184,6 +201,12 @@ export default function NotificationsPanel({ open, onClose, query }) {
     if (!notification.read) markRead.mutate(notification.id)
     onClose()
     navigate(`/projects/${notification.projectId}/report`)
+  }
+
+  function openChat(notification) {
+    if (!notification.read) markRead.mutate(notification.id)
+    onClose()
+    navigate(`/projects/${notification.projectId}/board?chat=1`)
   }
 
   const items = query.data?.items ?? []
@@ -209,28 +232,28 @@ export default function NotificationsPanel({ open, onClose, query }) {
         <div className="flex h-16 shrink-0 items-center bg-white px-5 lg:hidden">
           <button type="button" onClick={onClose} className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-action">
             <ArrowLeftIcon />
-            Back
+            {t('common:actions.back')}
           </button>
         </div>
 
         <div className="flex flex-1 flex-col gap-3 px-5 py-[18px] lg:gap-0 lg:p-0">
           <div className="grid grid-cols-[1fr_auto] items-center gap-3 lg:border-b lg:border-line lg:bg-white lg:px-[18px] lg:pt-[18px] lg:pb-[14px]">
             <h2 id={titleId} className="col-span-2 flex items-center gap-[7px] text-[26px] font-bold text-body lg:col-span-1 lg:col-start-1 lg:row-start-1 lg:text-[17px] lg:font-semibold">
-              Notifications
+              {t('shell:notifications.title')}
               {unread > 0 && (
                 <span className="hidden rounded-full bg-priority-high-bg px-[7px] py-0.5 text-xs font-semibold text-priority-high-text lg:inline-block">
                   {unread}
-                  <span className="sr-only"> unread</span>
+                  <span className="sr-only">{t('shell:notifications.unreadSr')}</span>
                 </span>
               )}
             </h2>
-            <div role="group" aria-label="Show" className="flex gap-2 lg:col-span-2 lg:row-start-2 lg:w-fit lg:gap-1 lg:rounded-[10px] lg:bg-[#f2f5f1] lg:p-1">
-              <button type="button" aria-pressed={filter === 'ALL'} onClick={() => setFilter('ALL')} className={`w-[76px] ${tabClass(filter === 'ALL')}`}>
-                All
+            <div role="group" aria-label={t('shell:notifications.showLabel')} className="flex gap-2 lg:col-span-2 lg:row-start-2 lg:w-fit lg:gap-1 lg:rounded-[10px] lg:bg-[#f2f5f1] lg:p-1">
+              <button type="button" aria-pressed={filter === 'ALL'} onClick={() => setFilter('ALL')} className={`min-w-[76px] px-3 ${tabClass(filter === 'ALL')}`}>
+                {t('shell:notifications.all')}
               </button>
-              <button type="button" aria-pressed={filter === 'UNREAD'} onClick={() => setFilter('UNREAD')} className={`w-[122px] ${tabClass(filter === 'UNREAD')}`}>
-                <span aria-hidden="true">Unread · {unread}</span>
-                <span className="sr-only">Unread, {unread}</span>
+              <button type="button" aria-pressed={filter === 'UNREAD'} onClick={() => setFilter('UNREAD')} className={`min-w-[122px] px-3 ${tabClass(filter === 'UNREAD')}`}>
+                <span aria-hidden="true">{t('shell:notifications.unreadCount', { count: unread })}</span>
+                <span className="sr-only">{t('shell:notifications.unreadCountSr', { count: unread })}</span>
               </button>
             </div>
             <button
@@ -239,17 +262,17 @@ export default function NotificationsPanel({ open, onClose, query }) {
               disabled={unread === 0 || markAll.isPending}
               className="inline-flex h-11 items-center justify-center rounded-lg px-2 text-sm font-medium text-action underline underline-offset-2 hover:text-heading disabled:cursor-not-allowed disabled:text-muted disabled:no-underline lg:col-start-2 lg:row-start-1 lg:h-10 lg:px-1 lg:text-label"
             >
-              Mark all as read
+              {t('shell:notifications.markAllRead')}
             </button>
           </div>
 
           {query.isPending && (
             <PanelState
               role="status"
-              title="Loading notifications"
+              title={t('shell:notifications.loadingTitle')}
               action={
                 <>
-                  <p className={stateText}>Getting the latest project updates.</p>
+                  <p className={stateText}>{t('shell:notifications.loadingBody')}</p>
                   <span aria-hidden="true" className="h-[7px] w-[230px] rounded-full bg-line" />
                   <span aria-hidden="true" className="h-[7px] w-[190px] rounded-full bg-line" />
                   <span aria-hidden="true" className="h-[7px] w-[250px] rounded-full bg-line" />
@@ -260,30 +283,30 @@ export default function NotificationsPanel({ open, onClose, query }) {
           {query.isError && (
             <PanelState
               role="alert"
-              title="Notifications could not be loaded"
+              title={t('shell:notifications.errorTitle')}
               action={
                 <>
-                  <p className={stateText}>Check your connection and try again. Existing project data is unchanged.</p>
+                  <p className={stateText}>{t('shell:notifications.errorBody')}</p>
                   <button type="button" onClick={() => query.refetch()} className={`${stateButton} bg-action text-white hover:bg-heading`}>
-                    Try again
+                    {t('common:actions.tryAgain')}
                   </button>
                 </>
               }
             />
           )}
           {query.isSuccess && items.length === 0 && (
-            <PanelState title="You’re all caught up" action={<p className={stateText}>New project notifications will appear here.</p>}>
+            <PanelState title={t('shell:notifications.emptyTitle')} action={<p className={stateText}>{t('shell:notifications.emptyBody')}</p>}>
               <CaughtUpBadge />
             </PanelState>
           )}
           {query.isSuccess && items.length > 0 && shown.length === 0 && (
             <PanelState
-              title="No unread notifications"
+              title={t('shell:notifications.noUnreadTitle')}
               action={
                 <>
-                  <p className={stateText}>Switch to All to review earlier notifications.</p>
+                  <p className={stateText}>{t('shell:notifications.noUnreadBody')}</p>
                   <button type="button" onClick={() => setFilter('ALL')} className={`${stateButton} border border-line bg-[#e8eee5] text-body hover:bg-nav-active`}>
-                    View all
+                    {t('common:actions.viewAll')}
                   </button>
                 </>
               }
@@ -291,8 +314,8 @@ export default function NotificationsPanel({ open, onClose, query }) {
               <CaughtUpBadge />
             </PanelState>
           )}
-          {groupByDay(shown).map((group) => (
-            <section key={group.label} aria-labelledby={`${titleId}-${group.key}`} className="flex flex-col gap-3 lg:gap-0">
+          {groupByDay(shown, t).map((group) => (
+            <section key={group.key} aria-labelledby={`${titleId}-${group.key}`} className="flex flex-col gap-3 lg:gap-0">
               <h3
                 id={`${titleId}-${group.key}`}
                 className="text-label leading-4 font-semibold text-muted lg:border-b lg:border-line lg:bg-surface lg:px-[15px] lg:py-2.5 lg:font-medium"
@@ -301,7 +324,7 @@ export default function NotificationsPanel({ open, onClose, query }) {
               </h3>
               <ul className="list-enter flex flex-col gap-3 lg:gap-0">
                 {group.items.map((notification) => (
-                  <NotificationItem key={notification.id} notification={notification} onOpenTask={openTask} onOpenReport={openReport} />
+                  <NotificationItem key={notification.id} notification={notification} onOpenTask={openTask} onOpenReport={openReport} onOpenChat={openChat} />
                 ))}
               </ul>
             </section>

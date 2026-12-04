@@ -1,9 +1,10 @@
 import { useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { errorMessage, fieldError } from '../../../api/errors.js'
 import { usePreviewImport } from '../../../api/hooks.js'
 import Button from '../../../components/ui/Button.jsx'
 import { FieldError } from '../../../components/ui/Field.jsx'
-import { IMPORT_FIELDS, fieldLabel, mappingProblems } from './importFields.js'
+import { IMPORT_FIELDS, fieldHint, fieldLabel, mappingProblems } from './importFields.js'
 
 const selectClass =
   'min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base text-body sm:text-sm aria-[invalid=true]:border-2 aria-[invalid=true]:border-blocked'
@@ -17,6 +18,7 @@ function exampleFor(sample, index) {
 // first; title is required and no field can be chosen twice. A list of selects, not a wide
 // table, so it works on a phone and by keyboard. Preview asks the API to check every row.
 export default function ImportMappingStep({ projectId, upload, initialMapping, headingRef, headingId, onBack, onPreviewed }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const { fileName, csv, table } = upload
   const preview = usePreviewImport(projectId)
   const [mapping, setMapping] = useState(initialMapping ?? table.suggestedMapping)
@@ -48,17 +50,22 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
 
   // A field chosen twice shows at once, next to the second column; a missing title only after Next.
   const visibleColumnErrors = problems.columnErrors
+  const titlePart = mapping.includes('title')
+    ? t('workspace:import.mapping.withTitlesFrom', { column: table.columns[mapping.indexOf('title')] })
+    : ''
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
         <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-body outline-none sm:text-2xl">
-          Match the columns
+          {t('workspace:import.mapping.heading')}
         </h2>
         <p className="text-sm text-muted">
-          <span className="font-medium text-body break-all">{fileName}</span> has {table.columns.length}{' '}
-          {table.columns.length === 1 ? 'column' : 'columns'} and {table.rowCount} {table.rowCount === 1 ? 'row' : 'rows'}.
-          Choose the task field each column fills. Columns we recognised are already matched.
+          {t('workspace:import.mapping.summary', {
+            fileName,
+            columns: t('workspace:import.mapping.columnCount', { count: table.columns.length }),
+            rows: t('workspace:import.mapping.rowCount', { count: table.rowCount }),
+          })}
         </p>
       </div>
 
@@ -70,15 +77,15 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
           tabIndex={-1}
           className="rounded-control border border-blocked bg-priority-high-bg/30 px-3.5 py-3 text-sm text-blocked outline-none"
         >
-          <p className="font-semibold">Fix the matches to continue</p>
-          <ul className="mt-1 list-disc pl-5 text-body">
-            {problems.missingTitle && <li>Choose the column that holds the task title.</li>}
-            {Object.keys(problems.columnErrors).length > 0 && <li>Each field can be filled by one column only.</li>}
+          <p className="font-semibold">{t('workspace:import.mapping.fixTitle')}</p>
+          <ul className="mt-1 list-disc ps-5 text-body">
+            {problems.missingTitle && <li>{t('workspace:import.mapping.missingTitle')}</li>}
+            {Object.keys(problems.columnErrors).length > 0 && <li>{t('workspace:import.mapping.duplicateField')}</li>}
           </ul>
         </div>
       )}
 
-      <ul className="flex flex-col divide-y divide-line rounded-card border border-line bg-white" aria-label="Columns in the file">
+      <ul className="flex flex-col divide-y divide-line rounded-card border border-line bg-white" aria-label={t('workspace:import.mapping.columnsListLabel')}>
         {table.columns.map((column, index) => {
           const selectId = `${baseId}-${index}`
           const example = exampleFor(table.sample, index)
@@ -90,7 +97,7 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
                   {column}
                 </label>
                 <p id={`${selectId}-example`} className="truncate text-sm text-muted">
-                  {example ? `For example: ${example}` : 'Empty in the first rows'}
+                  {example ? t('workspace:import.mapping.exampleValue', { value: example }) : t('workspace:import.mapping.emptyExample')}
                 </p>
               </div>
               <div className="flex flex-col gap-1.5">
@@ -102,11 +109,11 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
                   aria-describedby={columnError ? `${selectId}-error` : `${selectId}-example`}
                   className={selectClass}
                 >
-                  <option value="">Ignore this column</option>
+                  <option value="">{t('workspace:import.mapping.ignoreColumn')}</option>
                   {IMPORT_FIELDS.map((field) => (
                     <option key={field.value} value={field.value}>
-                      {field.label}
-                      {field.value === 'title' ? ' (required)' : ''}
+                      {fieldLabel(field.value)}
+                      {field.value === 'title' ? t('workspace:import.mapping.requiredSuffix') : ''}
                     </option>
                   ))}
                 </select>
@@ -123,20 +130,22 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
 
       <p role="status" className="text-sm text-muted">
         {chosen === 0
-          ? 'No column is matched yet.'
-          : `${chosen} of ${table.columns.length} columns will be imported${
-              mapping.includes('title') ? `, with titles from “${table.columns[mapping.indexOf('title')]}”` : ''
-            }.`}
+          ? t('workspace:import.mapping.noneMatched')
+          : t('workspace:import.mapping.matchedSummary', {
+              chosen,
+              total: table.columns.length,
+              titlePart,
+            })}
       </p>
 
       <details className="text-sm text-muted">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-action">What each field accepts</summary>
-        <ul className="mt-1 flex flex-col gap-1 pl-1">
+        <summary className="inline-flex min-h-11 cursor-pointer items-center font-medium text-action">{t('workspace:import.mapping.whatAccepts')}</summary>
+        <ul className="mt-1 flex flex-col gap-1 ps-1">
           {IMPORT_FIELDS.filter((field) => field.hint).map((field) => (
             <li key={field.value}>
-              <span className="font-medium text-body">{fieldLabel(field.value)}:</span> {field.hint}
-              {field.value === 'assignees' ? '. Empty means you.' : ''}
-              {field.value === 'status' ? '. Empty means To Do.' : ''}
+              <span className="font-medium text-body">{fieldLabel(field.value)}:</span> {fieldHint(field.value)}
+              {field.value === 'assignees' ? t('workspace:import.mapping.emptyMeansYou') : ''}
+              {field.value === 'status' ? t('workspace:import.mapping.emptyMeansTodo') : ''}
             </li>
           ))}
         </ul>
@@ -146,10 +155,10 @@ export default function ImportMappingStep({ projectId, upload, initialMapping, h
 
       <div className="mt-2 flex justify-end gap-3">
         <Button variant="secondary" onClick={() => onBack(mapping)}>
-          Back
+          {t('common:actions.back')}
         </Button>
         <Button type="submit" loading={preview.isPending}>
-          Next: check rows
+          {t('workspace:import.mapping.next')}
         </Button>
       </div>
     </form>

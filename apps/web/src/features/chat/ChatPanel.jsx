@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { errorMessage, fieldError } from '../../api/errors.js'
 import { useMe, useMembers, useMessages, useSendMessage, useTasks } from '../../api/hooks.js'
 import Avatar from '../../components/Avatar.jsx'
@@ -9,26 +10,23 @@ import Button from '../../components/ui/Button.jsx'
 import { FieldError } from '../../components/ui/Field.jsx'
 import { ErrorState, LoadingState, Notice } from '../../components/ui/States.jsx'
 import { dueLine, statusLabel } from '../../lib/domain.js'
+import { formatClock, formatDayAndTime, formatFullDateTime } from '../../lib/format.js'
 import { COVERS_PAGE_QUERY, inertOthers } from '../../lib/inertOthers.js'
 import { BlockedPill } from '../board/TaskCard.jsx'
 import { memberMentionAt, mentionAt, splitMentions, splitMessage, taskToken } from './taskRefs.js'
 
 const MAX_MESSAGE_LENGTH = 2000
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
-const dayTimeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const fullFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'full', timeStyle: 'short' })
-
 // Today's messages show only the time; older ones add the day.
 function messageTime(value, now = new Date()) {
   const date = new Date(value)
-  return date.toDateString() === now.toDateString() ? timeFormat.format(date) : dayTimeFormat.format(date)
+  return date.toDateString() === now.toDateString() ? formatClock(date) : formatDayAndTime(date)
 }
 
 const MAX_SUGGESTIONS = 6
 
 const taskCardClass =
-  'group block w-full rounded-[14px] border border-line px-3.5 py-3 text-left'
+  'group block w-full rounded-[14px] border border-line px-3.5 py-3 text-start'
 
 function taskMetadata(task, memberNamesById) {
   if (!task) return { assigneeText: '', due: null }
@@ -44,6 +42,7 @@ function taskMetadata(task, memberNamesById) {
 // US-25: a referenced task card showing its label, status pill, title, assignees and due date.
 // Used both in the composer preview and inside sent messages (where clicking opens the task).
 function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesById, onOpenTask, surface = 'white' }) {
+  const { t } = useTranslation('features')
   const reference = message?.references?.find((item) => item.taskId === taskId)
   const title = reference ? reference.title : (task?.title ?? fallbackTitle)
   const deleted = message ? (reference ? reference.title === null : !task) : false
@@ -58,9 +57,9 @@ function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesBy
     return (
       <div className={`${taskCardClass} ${surfaceClass}`}>
         <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">Task</span>
+          <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">{t('chat.taskTag')}</span>
         </div>
-        <p className="mt-2 text-sm font-medium text-muted italic">Deleted task</p>
+        <p className="mt-2 text-sm font-medium text-muted italic">{t('chat.deletedTask')}</p>
       </div>
     )
   }
@@ -68,16 +67,16 @@ function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesBy
   const content = (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">Task</span>
+        <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">{t('chat.taskTag')}</span>
         <span className="flex flex-wrap items-center gap-1.5">
           {task?.isBlocked && <BlockedPill />}
           {task?.status && <StatusPill status={task.status} />}
         </span>
       </div>
       <div className="mt-2 flex items-start justify-between gap-2">
-        <p className="min-w-0 text-[15px] leading-snug font-semibold text-heading [overflow-wrap:anywhere]">{title ?? 'Task'}</p>
+        <p className="min-w-0 text-[15px] leading-snug font-semibold text-heading [overflow-wrap:anywhere]"><bdi>{title ?? t('chat.taskTag')}</bdi></p>
         {interactive && !(assigneeText || due) && (
-          <span className="mt-0.5 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-heading">
+          <span className="mt-0.5 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-heading">
             <ChevronIcon size={14} />
           </span>
         )}
@@ -85,12 +84,12 @@ function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesBy
       {(assigneeText || due) && (
         <div className="mt-1.5 flex items-center justify-between gap-2">
           <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-            {assigneeText && <span>Assigned to {assigneeText}</span>}
+            {assigneeText && <span>{t('chat.assignedTo', { names: assigneeText })}</span>}
             {assigneeText && due && <span aria-hidden="true">•</span>}
             {due && <span className={due.overdue ? 'font-medium text-blocked' : undefined}>{due.text}</span>}
           </p>
           {interactive && (
-            <span className="shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-heading">
+            <span className="shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 group-hover:text-heading">
               <ChevronIcon size={14} />
             </span>
           )}
@@ -107,7 +106,7 @@ function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesBy
     <button
       type="button"
       onClick={() => onOpenTask(taskId)}
-      aria-label={`Open task ${title ?? ''}${task?.isBlocked ? ', blocked' : ''}`.trim()}
+      aria-label={(task?.isBlocked ? t('chat.openTaskBlockedAria', { title: title ?? '' }) : t('chat.openTaskAria', { title: title ?? '' })).trim()}
       className={`${taskCardClass} ${surfaceClass} cursor-pointer transition-colors duration-150`}
     >
       {content}
@@ -117,13 +116,18 @@ function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesBy
 
 // A project member named with @. A mention of the reader stands out more.
 function MemberMention({ username, isMe, inverted = false }) {
+  const { t } = useTranslation('features')
   const tone = inverted
     ? 'bg-white/20 text-white'
     : isMe
       ? 'bg-priority-medium-bg text-action'
       : 'bg-nav-active text-action'
   return (
-    <span className={`rounded px-0.5 font-semibold ${tone}`} title={isMe ? 'Mentions you' : undefined}>
+    <span
+      dir="ltr"
+      className={`inline-block rounded px-0.5 font-semibold ${tone}`}
+      title={isMe ? t('chat.mentionsYou') : undefined}
+    >
       @{username}
     </span>
   )
@@ -160,6 +164,7 @@ function parseMessage(text) {
 }
 
 function MessageBody({ parts, message, tasksById, usernames, myUsername, inverted = false }) {
+  const { t } = useTranslation('features')
   return splitMentions(parts, usernames).map((part, index) => {
     if (part.type === 'text') return part.text
     if (part.type === 'member') {
@@ -171,23 +176,24 @@ function MessageBody({ parts, message, tasksById, usernames, myUsername, inverte
     const deleted = reference ? reference.title === null : tasksById ? !task : false
     return (
       <span key={index} className={deleted ? 'italic text-muted' : inverted ? 'font-semibold text-white' : 'font-medium text-heading'}>
-        {deleted ? 'Deleted task' : (title ?? 'Task')}
+        {deleted ? t('chat.deletedTask') : (title ?? t('chat.taskTag'))}
       </span>
     )
   })
 }
 
 function ChatMessage({ message, mine, tasksById, memberNamesById, usernames, myUsername, onOpenTask }) {
+  const { t } = useTranslation('features')
   const { taskIds, bodyParts } = parseMessage(message.text)
 
   return (
     <li className={`flex flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
       <p className={`flex flex-wrap items-baseline gap-x-2 px-1 text-xs ${mine ? 'justify-end' : ''}`}>
         <span className="font-semibold text-heading">
-          {message.authorUsername}
-          {mine && <span className="font-normal text-muted"> (you)</span>}
+          <bdi>{message.authorUsername}</bdi>
+          {mine && <span className="font-normal text-muted">{t('chat.youSuffix')}</span>}
         </span>
-        <time dateTime={message.createdAt} title={fullFormat.format(new Date(message.createdAt))} className="text-muted">
+        <time dateTime={message.createdAt} title={formatFullDateTime(message.createdAt)} className="text-muted">
           {messageTime(message.createdAt)}
         </time>
       </p>
@@ -209,7 +215,7 @@ function ChatMessage({ message, mine, tasksById, memberNamesById, usernames, myU
             />
           ))}
           {bodyParts.length > 0 && (
-            <p className="px-1 text-sm leading-relaxed whitespace-pre-wrap text-body [overflow-wrap:anywhere]">
+            <p dir="auto" className="px-1 text-sm leading-relaxed whitespace-pre-wrap text-body [overflow-wrap:anywhere]">
               <MessageBody
                 parts={bodyParts}
                 message={message}
@@ -228,7 +234,7 @@ function ChatMessage({ message, mine, tasksById, memberNamesById, usernames, myU
               : 'border border-line bg-white text-body shadow-[0_1px_2px_rgba(38,54,41,0.04)]'
           }`}
         >
-          <p>
+          <p dir="auto">
             <MessageBody
               parts={bodyParts}
               message={message}
@@ -248,6 +254,7 @@ function ChatMessage({ message, mine, tasksById, memberNamesById, usernames, myU
 // title; picking one attaches it above the input, and it is sent as a task link (US-25).
 // Typing @ lists the other members; picking one puts "@username" in the box.
 function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUsername, inputRef, onSent, draftTask, onDraftUsed }) {
+  const { t } = useTranslation(['features', 'common'])
   const send = useSendMessage(projectId)
   const [text, setText] = useState('')
   const [emptyError, setEmptyError] = useState(false)
@@ -328,7 +335,7 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
   }
 
   const serverError = send.isError ? (fieldError(send.error, 'text') ?? errorMessage(send.error)) : null
-  const error = emptyError ? 'Write a message first.' : serverError
+  const error = emptyError ? t('features:chat.emptyError') : serverError
   const tokenPrefix = referencedTask ? `${taskToken(referencedTask.taskId)} ` : ''
   const maxLength = MAX_MESSAGE_LENGTH - tokenPrefix.length
 
@@ -359,9 +366,9 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
   return (
     <form onSubmit={submit} noValidate className="border-t border-line bg-white">
       {referencedTask && (
-        <div className="border-b border-line bg-surface px-3 pt-2.5 pb-3 sm:px-4" aria-label="Referenced task">
+        <div className="border-b border-line bg-surface px-3 pt-2.5 pb-3 sm:px-4" aria-label={t('features:chat.referencedTaskLabel')}>
           <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Referencing task</span>
+            <span className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">{t('features:chat.referencingTask')}</span>
             <button
               type="button"
               onClick={() => {
@@ -370,7 +377,7 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
               }}
               className="inline-flex min-h-11 items-center rounded px-1.5 text-xs font-medium text-blocked hover:underline sm:min-h-0 sm:py-0.5"
             >
-              Remove
+              {t('common:actions.remove')}
             </button>
           </div>
           <TaskReferenceCard
@@ -383,10 +390,10 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
       )}
       <div className="p-3 sm:p-4">
         <label htmlFor={inputId} className="sr-only">
-          Message
+          {t('features:chat.messageLabel')}
         </label>
         <div
-          className={`relative flex items-end gap-2 rounded-2xl border bg-white py-1.5 pr-1.5 pl-3 transition-shadow ${
+          className={`relative flex items-end gap-2 rounded-2xl border bg-white py-1.5 pe-1.5 ps-3 transition-shadow ${
             error
               ? 'border-2 border-blocked focus-within:ring-2 focus-within:ring-blocked/20'
               : 'border-input focus-within:border-action focus-within:ring-2 focus-within:ring-action/25'
@@ -396,8 +403,8 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
             <ul
               id={listId}
               role="listbox"
-              aria-label={mention.kind === 'member' ? 'Members to mention' : 'Tasks to mention'}
-              className="absolute right-0 bottom-full left-0 z-10 mb-2 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_12px_24px_rgba(38,54,41,0.16)]"
+              aria-label={mention.kind === 'member' ? t('features:chat.membersToMention') : t('features:chat.tasksToMention')}
+              className="absolute inset-x-0 bottom-full z-10 mb-2 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_12px_24px_rgba(38,54,41,0.16)]"
             >
               {suggestions.map((suggestion, index) => (
                 <li
@@ -415,7 +422,7 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
                 >
                   {suggestion.member && <Avatar username={suggestion.label} size="sm" />}
                   {suggestion.task && <StatusIcon status={suggestion.task.status} />}
-                  <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>
+                  <span className="min-w-0 flex-1 truncate"><bdi>{suggestion.label}</bdi></span>
                   {suggestion.task && (
                     <span className="shrink-0 text-xs text-muted">{statusLabel(suggestion.task.status)}</span>
                   )}
@@ -426,10 +433,11 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
           <textarea
             ref={inputRef}
             id={inputId}
+            dir="auto"
             rows={1}
             value={text}
             maxLength={maxLength}
-            placeholder={referencedTask ? 'Add a message about this task...' : 'Message, # for a task, @ for a member'}
+            placeholder={referencedTask ? t('features:chat.placeholderWithTask') : t('features:chat.placeholder')}
             aria-invalid={Boolean(error)}
             aria-describedby={error ? errorId : undefined}
             aria-controls={listOpen ? listId : undefined}
@@ -466,7 +474,7 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
             }}
             className="max-h-32 min-h-9 w-full resize-none bg-transparent py-2 text-base text-body placeholder:text-muted focus-visible:outline-none sm:text-sm"
           />
-          <Button type="submit" size="icon" loading={send.isPending} aria-label="Send message" className="rounded-xl sm:size-9">
+          <Button type="submit" size="icon" loading={send.isPending} aria-label={t('features:chat.sendMessage')} className="rounded-xl sm:size-9">
             {!send.isPending && <SendIcon />}
           </Button>
         </div>
@@ -482,9 +490,10 @@ function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUse
   )
 }
 
-// US-24: the project chat. A right-hand panel on desktop and the full screen on phones
+// US-24: the project chat. An end-side panel on desktop and the full screen on phones
 // (docs/ui-ux-guidelines.md, Project chat). Every member can read and send at every access level.
 export default function ChatPanel({ project, open, onClose, onOpenTask, draftTask, onDraftUsed }) {
+  const { t } = useTranslation('features')
   const messages = useMessages(project.id, { enabled: open })
   const me = useMe()
   // The board already loads every task of the project; the chat reuses that list (US-25).
@@ -555,7 +564,7 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
           onClose()
         }
       }}
-      className="fixed inset-0 z-50 flex flex-col bg-surface lg:inset-y-0 lg:right-0 lg:left-auto lg:z-40 lg:w-[380px] lg:border-l lg:border-line lg:shadow-[-8px_0_24px_rgba(20,31,23,0.08)]"
+      className="fixed inset-0 z-50 flex flex-col bg-surface lg:inset-y-0 lg:end-0 lg:start-auto lg:z-40 lg:w-[380px] lg:border-s lg:border-line lg:shadow-[-8px_0_24px_rgba(20,31,23,0.08)] rtl:lg:shadow-[8px_0_24px_rgba(20,31,23,0.08)]"
     >
       <header className="flex items-center gap-3 border-b border-line bg-white px-4 py-3">
         <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-nav-active text-heading">
@@ -563,32 +572,32 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
         </span>
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="text-base font-semibold text-heading">
-            Project chat
+            {t('chat.title')}
           </h2>
-          <p className="truncate text-xs text-muted">{project.name}</p>
+          <p className="truncate text-xs text-muted"><bdi>{project.name}</bdi></p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close chat"
-          className="-mr-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-heading hover:bg-surface lg:size-9"
+          aria-label={t('chat.closeChat')}
+          className="-me-1 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-heading hover:bg-surface lg:size-9"
         >
           <CloseIcon />
         </button>
       </header>
 
       <div ref={listRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {messages.isPending && <LoadingState label="Loading messages" />}
+        {messages.isPending && <LoadingState label={t('chat.loading')} />}
         {messages.isError && !messages.data && (
-          <ErrorState title="The chat could not be loaded" message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />
+          <ErrorState title={t('chat.loadError')} message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />
         )}
         {messages.data?.length === 0 && (
           <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
-            <p className="text-base font-semibold text-heading">No messages yet</p>
+            <p className="text-base font-semibold text-heading">{t('chat.empty')}</p>
           </div>
         )}
         {messages.data?.length > 0 && (
-          <div role="log" aria-label="Messages">
+          <div role="log" aria-label={t('chat.messagesLabel')}>
             <ol className="flex flex-col gap-4">
               {messages.data.map((message) => (
                 <ChatMessage
@@ -610,7 +619,7 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
       {/* A refresh failed after messages were shown: keep them and say new ones may be late. */}
       {messages.isRefetchError && messages.data && (
         <div className="px-4 pb-2">
-          <Notice tone="warning">New messages could not be loaded. Khatet keeps trying.</Notice>
+          <Notice tone="warning">{t('chat.refreshFailed')}</Notice>
         </div>
       )}
 

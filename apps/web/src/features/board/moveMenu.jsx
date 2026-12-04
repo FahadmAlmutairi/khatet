@@ -1,14 +1,16 @@
+import i18n from '../../i18n/index.js'
 import StatusIcon from '../../components/StatusIcon.jsx'
-import { STATUSES } from '../../lib/domain.js'
+import { STATUSES, statusLabel } from '../../lib/domain.js'
 
 // The status list used by the card menu and the status button in task details (US-16).
 // Choosing the current status does nothing.
-export function moveMenuItems(task, onMove, { heading = 'Move to', note = false } = {}) {
+export function moveMenuItems(task, onMove, { heading, note = false } = {}) {
+  const resolvedHeading = heading ?? i18n.t('workspace:board.moveTo')
   return [
-    { key: 'heading', heading },
+    { key: 'heading', heading: resolvedHeading },
     ...STATUSES.map((status) => ({
       key: status.value,
-      label: status.label,
+      label: statusLabel(status.value),
       icon: <StatusIcon status={status.value} />,
       current: task.status === status.value,
       onSelect: () => {
@@ -21,9 +23,9 @@ export function moveMenuItems(task, onMove, { heading = 'Move to', note = false 
             ? {
                 key: 'note',
                 tone: 'warning',
-                note: 'Moving this task out of In Progress removes its Blocked flag and reason. Undo brings them back.',
+                note: i18n.t('workspace:board.moveOutOfInProgressNote'),
               }
-            : { key: 'note', note: 'Backlog keeps the task’s details and assignees.' },
+            : { key: 'note', note: i18n.t('workspace:board.backlogKeepsNote') },
         ]
       : []),
   ]

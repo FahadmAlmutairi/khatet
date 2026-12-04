@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { HOME_TITLE } from '../../app/pageMeta.js'
 import { hasStaticLanding, removeStaticLanding } from '../../app/staticLanding.js'
+import LanguageToggle from '../../components/LanguageToggle.jsx'
 import Logo from '../../components/Logo.jsx'
 import StatusIcon from '../../components/StatusIcon.jsx'
+import { statusLabel } from '../../lib/domain.js'
 import HeroPreview from './HeroPreview.jsx'
 import { useReducedMotion, useReveal } from './hooks.js'
 import './landing.css'
@@ -16,14 +18,9 @@ const primaryCta =
 const secondaryCta =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-[12px] border border-[#d5ddd3] bg-white px-6 text-[15px] font-semibold text-heading transition-[background-color,transform] duration-150 hover:bg-surface active:scale-[0.98]'
 
-const NAV = [
-  ['#preview', 'Preview'],
-  ['#tour', 'Guided tour'],
-]
-
 function ArrowRight() {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="rtl:-scale-x-100">
       <path d="M3 8h10m0 0L9 4m4 4-4 4" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
@@ -40,8 +37,13 @@ function PlayIcon() {
 
 // The خ mark at any size, drawn as a stroke so it can draw itself.
 function Header() {
+  const { t } = useTranslation(['public', 'common'])
   const sentinelRef = useRef(null)
   const [scrolled, setScrolled] = useState(false)
+  const nav = [
+    ['#preview', t('public:landing.preview')],
+    ['#tour', t('public:landing.guidedTour')],
+  ]
 
   // A 1px marker at the top of the page tells the header when the page has scrolled, without a scroll listener.
   useEffect(() => {
@@ -62,12 +64,12 @@ function Header() {
         <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-4 sm:h-[72px] sm:px-6">
           <a href="#top" className="flex min-h-11 items-center gap-2.5 rounded-md">
             <Logo label="" size={30} />
-            <span className="text-lg font-semibold tracking-[-0.01em] text-heading">Khatet</span>
-            <span className="sr-only">, back to the top</span>
+            <span className="text-lg font-semibold tracking-[-0.01em] text-heading">{t('common:appName')}</span>
+            <span className="sr-only">{t('public:landing.backToTopSr')}</span>
           </a>
-          <nav aria-label="Page sections" className="hidden md:block">
+          <nav aria-label={t('public:landing.sectionsNav')} className="hidden md:block">
             <ul className="flex items-center gap-1">
-              {NAV.map(([href, label]) => (
+              {nav.map(([href, label]) => (
                 <li key={href}>
                   <a href={href} className="inline-flex h-10 items-center rounded-lg px-3 text-sm font-medium text-muted hover:bg-white hover:text-heading">
                     {label}
@@ -76,15 +78,16 @@ function Header() {
               ))}
             </ul>
           </nav>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
+            <LanguageToggle />
             <Link to="/sign-in" className="inline-flex h-11 items-center rounded-[10px] px-3 text-sm font-semibold text-heading hover:bg-white sm:h-10">
-              Sign in
+              {t('public:landing.signIn')}
             </Link>
             <Link
               to="/sign-in"
               className="inline-flex h-11 items-center rounded-[10px] bg-action px-4 text-sm font-semibold text-white hover:bg-heading sm:h-10"
             >
-              Get started
+              {t('public:landing.getStarted')}
             </Link>
           </div>
         </div>
@@ -94,6 +97,7 @@ function Header() {
 }
 
 function Hero() {
+  const { t } = useTranslation('public')
   return (
     <section aria-labelledby="hero-title" className="relative isolate overflow-hidden pt-10 pb-16 sm:pt-12 sm:pb-24">
       <div aria-hidden="true" className="landing-paper absolute inset-0 -z-10" />
@@ -104,23 +108,23 @@ function Hero() {
           style={{ '--reveal-delay': '60ms' }}
           className="landing-display mt-4 max-w-[860px] text-[40px] leading-[1.04] font-semibold text-heading sm:text-[60px] lg:text-[64px]"
         >
-          Plan together. Finish on time.
+          {t('landing.heroTitle')}
         </h1>
         <p
           data-reveal
           style={{ '--reveal-delay': '120ms' }}
           className="landing-pretty mt-5 max-w-[620px] text-[17px] leading-relaxed text-muted sm:text-xl"
         >
-          Project management for teams: tasks, board, chat and progress in one shared place.
+          {t('landing.heroSubtitle')}
         </p>
         <div data-reveal style={{ '--reveal-delay': '180ms' }} className="mt-8 flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center">
           <Link to="/sign-in" className={primaryCta}>
-            Get started
+            {t('landing.getStarted')}
             <ArrowRight />
           </Link>
           <Link to="/demo" className={secondaryCta}>
             <PlayIcon />
-            Try the live demo
+            {t('landing.tryDemo')}
           </Link>
         </div>
         <div id="preview" data-reveal style={{ '--reveal-delay': '280ms' }} className="mt-12 w-full sm:mt-10">
@@ -132,6 +136,7 @@ function Hero() {
 }
 
 function TourSection() {
+  const { t } = useTranslation(['public', 'common'])
   return (
     <section id="tour" aria-labelledby="tour-title" className="px-4 py-16 sm:px-6 sm:py-24">
       <div
@@ -139,20 +144,20 @@ function TourSection() {
         className="relative mx-auto grid max-w-[1200px] items-center gap-10 overflow-hidden rounded-[28px] border border-line bg-white p-6 shadow-[0_30px_60px_-30px_rgba(20,40,25,0.25)] sm:p-10 lg:grid-cols-2 lg:p-14"
       >
         <div className="flex flex-col gap-5">
-          <p className="text-sm font-semibold text-action">Guided tour</p>
+          <p className="text-sm font-semibold text-action">{t('public:landing.guidedTour')}</p>
           <h2 id="tour-title" className="landing-display text-[30px] leading-[1.1] font-semibold text-heading sm:text-[40px]">
-            See the real app in two minutes
+            {t('public:landing.tourHeading')}
           </h2>
           <p className="landing-pretty text-[17px] leading-relaxed text-muted">
-            A short tour of a sample project. No account needed.
+            {t('public:landing.tourSubtitle')}
           </p>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link to="/demo" className={primaryCta}>
               <PlayIcon />
-              Start the guided tour
+              {t('public:landing.startTour')}
             </Link>
             <Link to="/sign-in" className={secondaryCta}>
-              Create an account
+              {t('public:demo.createAccount')}
             </Link>
           </div>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line pt-5 text-sm font-medium text-heading">
@@ -161,7 +166,7 @@ function TourSection() {
                 <StatusIcon key={status} status={status} />
               ))}
             </span>
-            5 clear stages, from Backlog to Done
+            {t('public:landing.fiveStages')}
           </p>
         </div>
 
@@ -173,7 +178,7 @@ function TourSection() {
                 <div key={status} className="flex flex-1 flex-col gap-2 rounded-[12px] border border-line bg-white/70 p-2">
                   <p className="flex items-center gap-1.5 text-xs text-body">
                     <StatusIcon status={status} />
-                    {status === 'TODO' ? 'To Do' : 'In Progress'}
+                    {statusLabel(status)}
                   </p>
                   {[false, status === 'IN_PROGRESS'].map((lit, card) => (
                     <div
@@ -188,10 +193,10 @@ function TourSection() {
               ))}
             </div>
           </div>
-          <div className="relative -mt-6 ml-auto w-[88%] rounded-[16px] border border-line bg-white p-4 shadow-[0_24px_48px_-16px_rgba(20,40,25,0.35)]">
-            <p className="text-xs font-semibold text-action">Step 2 of 7</p>
-            <p className="mt-1 text-base font-semibold text-heading">Move work across the board</p>
-            <p className="mt-1 text-sm text-muted">Drag this card to Ready for Review.</p>
+          <div className="relative -mt-6 ms-auto w-[88%] rounded-[16px] border border-line bg-white p-4 shadow-[0_24px_48px_-16px_rgba(20,40,25,0.35)]">
+            <p className="text-xs font-semibold text-action">{t('public:landing.previewStepLabel')}</p>
+            <p className="mt-1 text-base font-semibold text-heading">{t('public:landing.previewStepTitle')}</p>
+            <p className="mt-1 text-sm text-muted">{t('public:landing.previewStepBody')}</p>
             <div className="mt-3 flex items-center justify-between">
               <span className="flex gap-1">
                 {Array.from({ length: 7 }, (_, index) => (
@@ -199,8 +204,8 @@ function TourSection() {
                 ))}
               </span>
               <span className="flex gap-2">
-                <span className="inline-flex h-9 items-center rounded-[9px] border border-line px-3 text-label font-medium text-heading">Back</span>
-                <span className="inline-flex h-9 items-center rounded-[9px] bg-action px-3 text-label font-medium text-white">Next</span>
+                <span className="inline-flex h-9 items-center rounded-[9px] border border-line px-3 text-label font-medium text-heading">{t('common:actions.back')}</span>
+                <span className="inline-flex h-9 items-center rounded-[9px] bg-action px-3 text-label font-medium text-white">{t('common:actions.next')}</span>
               </span>
             </div>
           </div>
@@ -211,21 +216,26 @@ function TourSection() {
 }
 
 function Footer() {
+  const { t } = useTranslation(['public', 'common'])
+  const nav = [
+    ['#preview', t('public:landing.preview')],
+    ['#tour', t('public:landing.guidedTour')],
+  ]
   return (
     <footer className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6">
       <div className="flex flex-col gap-8 border-t border-line pt-8 md:flex-row md:items-start md:justify-between">
         <div className="flex max-w-[360px] flex-col gap-3">
           <p className="flex items-center gap-2.5">
             <Logo label="" size={26} />
-            <span className="text-base font-semibold text-heading">Khatet</span>
+            <span className="text-base font-semibold text-heading">{t('common:appName')}</span>
           </p>
           <p className="text-sm text-muted">
-            Team projects, planned together.
+            {t('public:landing.footerTagline')}
           </p>
         </div>
-        <nav aria-label="Footer">
+        <nav aria-label={t('public:landing.footerNav')}>
           <ul className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
-            {NAV.map(([href, label]) => (
+            {nav.map(([href, label]) => (
               <li key={href}>
                 <a href={href} className="inline-flex min-h-11 items-center text-muted hover:text-heading sm:min-h-9">
                   {label}
@@ -234,12 +244,12 @@ function Footer() {
             ))}
             <li>
               <Link to="/demo" className="inline-flex min-h-11 items-center text-muted hover:text-heading sm:min-h-9">
-                Live demo
+                {t('public:demo.bannerLabel')}
               </Link>
             </li>
             <li>
               <Link to="/sign-in" className="inline-flex min-h-11 items-center text-muted hover:text-heading sm:min-h-9">
-                Sign in
+                {t('public:landing.signIn')}
               </Link>
             </li>
             <li>
@@ -249,21 +259,23 @@ function Footer() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Source code<span className="sr-only"> on GitHub (opens in a new tab)</span>
+                {t('public:landing.sourceCode')}<span className="sr-only">{t('public:landing.sourceCodeSr')}</span>
               </a>
             </li>
           </ul>
         </nav>
       </div>
-      <p className="mt-8 text-xs text-muted">© 2026 Khatet.</p>
+      <p className="mt-8 text-xs text-muted">{t('public:landing.copyright')}</p>
     </footer>
   )
 }
 
 export default function LandingPage() {
+  const { t } = useTranslation(['common', 'shell'])
+  const homeTitle = t('common:homeTitle')
   useEffect(() => {
-    document.title = HOME_TITLE
-  }, [])
+    document.title = homeTitle
+  }, [homeTitle])
   const reduce = useReducedMotion()
   // When the page opened on the prerendered copy (app/staticLanding.js), this takes its place
   // before the next paint and keeps everything where it is, without playing the entrance again.
@@ -277,9 +289,9 @@ export default function LandingPage() {
     <div ref={rootRef} id="top" className={`landing relative min-h-dvh bg-surface ${motion ? 'landing-motion' : ''}`}>
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:start-4 focus:z-50 focus:rounded-md focus:bg-white focus:px-4 focus:py-2"
       >
-        Skip to main content
+        {t('shell:nav.skipToMain')}
       </a>
       <Header />
       <main id="main" tabIndex={-1}>

@@ -1,10 +1,11 @@
+import i18n, { getLocale } from '../../i18n/index.js'
 import { dateFromToday, formatDueDate, statusLabel } from '../../lib/domain.js'
+import { dateLocale, formatMonthShort } from '../../lib/format.js'
 
 // US-29: turns the board's dated tasks into what the Timeline draws.
 // Dates are calendar days (YYYY-MM-DD), compared as whole days so nothing shifts by a time zone.
 
 const DAY_MS = 86_400_000
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 export function dayNumber(dateKey) {
@@ -27,6 +28,11 @@ function monthEnd(dateKey) {
 
 export function monthHeading(dateKey) {
   const [year, month] = dateKey.split('-').map(Number)
+  if (getLocale() === 'ar') {
+    return new Intl.DateTimeFormat(dateLocale('ar'), { month: 'long', year: 'numeric' }).format(
+      new Date(year, month - 1, 1),
+    )
+  }
   return `${MONTH_NAMES[month - 1]} ${year}`
 }
 
@@ -61,7 +67,7 @@ export function buildTimeline({ tasks = [], now = new Date() }) {
     const days = dayNumber(monthEnd(key)) - dayNumber(key) + 1
     months.push({
       key: key.slice(0, 7),
-      label: MONTHS[month - 1],
+      label: formatMonthShort(new Date(year, month - 1, 1)),
       year: month === 1 || months.length === 0 ? year : null,
       left: (from / totalDays) * 100,
       width: (days / totalDays) * 100,
@@ -75,7 +81,7 @@ export function buildTimeline({ tasks = [], now = new Date() }) {
     datedCount: dated.length,
     months,
     isEmpty: dated.length === 0,
-    // Left edge of a day as a percentage of the track; `middle` puts a marker in the day's centre.
+    // Start edge of a day as a percentage of the track; `middle` puts a marker in the day's centre.
     position: (dateKey, { middle = false } = {}) => ((dayNumber(dateKey) - startDay + (middle ? 0.5 : 0)) / totalDays) * 100,
     span: (startDate, endDate) => ((dayNumber(endDate) - dayNumber(startDate) + 1) / totalDays) * 100,
   }
@@ -113,5 +119,11 @@ export function timelineList({ tasks = [], now = new Date() }) {
 // The accessible name of a task on the Timeline and the Overview.
 export function taskLabel(task, today) {
   const late = isOverdue(task, today)
-  return `${task.title}, due ${formatDueDate(task.dueDate)}, ${statusLabel(task.status)}${task.isBlocked ? ', blocked' : ''}${late ? ', overdue' : ''}`
+  return i18n.t('features:timeline.taskAria', {
+    title: task.title,
+    date: formatDueDate(task.dueDate),
+    status: statusLabel(task.status),
+    blocked: task.isBlocked ? i18n.t('features:timeline.blockedAria') : '',
+    overdue: late ? i18n.t('features:timeline.overdueAria') : '',
+  })
 }

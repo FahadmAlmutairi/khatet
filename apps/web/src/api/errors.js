@@ -1,3 +1,5 @@
+import i18n, { getLocale } from '../i18n/index.js'
+
 // One typed error for every failed request, following the error shape in
 // docs/api-contract.md: `message` is safe to show, `code` drives behaviour.
 export class ApiError extends Error {
@@ -16,6 +18,14 @@ export function fieldError(error, field) {
   return error?.fieldErrors?.find((item) => item.field === field)?.message
 }
 
-export function errorMessage(error, fallback = 'Something went wrong. Try again.') {
-  return error instanceof ApiError ? error.message : fallback
+export function errorMessage(error, fallback) {
+  const defaultFallback = fallback ?? i18n.t('common:states.errorGeneric')
+  if (error instanceof ApiError) {
+    // In Arabic, prefer translated message by error code when available; in English keep server message.
+    if (getLocale() === 'ar' && error.code && i18n.exists(`common:errors.${error.code}`)) {
+      return i18n.t(`common:errors.${error.code}`)
+    }
+    return error.message || defaultFallback
+  }
+  return defaultFallback
 }

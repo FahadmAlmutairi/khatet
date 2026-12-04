@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useOutletContext } from 'react-router'
 import { apiReady } from '../../api/config.js'
 import { errorMessage } from '../../api/errors.js'
@@ -18,34 +19,17 @@ import Dialog, { MobileBackBar } from '../../components/ui/Dialog.jsx'
 import { MemberRowsSkeleton } from '../../components/ui/Skeleton.jsx'
 import { ErrorState } from '../../components/ui/States.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
-import { formatShortDate, taskAccessLabel } from '../../lib/domain.js'
+import { formatShortDate, taskAccessHelp, taskAccessLabel } from '../../lib/domain.js'
 import InviteDialog from './InviteDialog.jsx'
 
 // Figma: owner 211:198, member 216:199, access window 219:327, invite window 220:344;
 // mobile list 737:2, manage access 900:691.
 
-// Wording from the task access table in docs/project-overview.md, shown under each option.
-const ACCESS_OPTIONS = [
-  {
-    value: 'VIEW_ONLY',
-    label: 'View tasks only',
-    help: 'View tasks. Cannot create, edit, or move tasks.',
-  },
-  {
-    value: 'EDIT_ASSIGNED',
-    label: 'Edit assigned tasks',
-    tag: 'Default',
-    help: 'Edit and move only the tasks assigned to them.',
-  },
-  {
-    value: 'EDIT_ALL',
-    label: 'Edit all tasks',
-    help: 'Create, edit, move, and delete any task.',
-  },
-]
+const ACCESS_VALUES = ['VIEW_ONLY', 'EDIT_ASSIGNED', 'EDIT_ALL']
 
 // US-10: the owner picks one of three access levels; saving applies it at once.
 function AccessDialog({ member, projectId, onClose, onRemove }) {
+  const { t } = useTranslation(['features', 'common'])
   const update = useUpdateMemberAccess(projectId)
   const toast = useToast()
   const [picked, setPicked] = useState(null)
@@ -66,10 +50,17 @@ function AccessDialog({ member, projectId, onClose, onRemove }) {
         onSuccess: (updated) => {
           close()
           if (updated.taskAccess === previous) return
-          toast(`${updated.username} now has ${taskAccessLabel(updated.taskAccess)} access.`, 'info', {
-            onUndo: () =>
-              update.mutate({ userId, taskAccess: previous }, { onError: (error) => toast(errorMessage(error), 'error') }),
-          })
+          toast(
+            t('features:members.accessUpdatedToast', {
+              username: updated.username,
+              access: taskAccessLabel(updated.taskAccess),
+            }),
+            'info',
+            {
+              onUndo: () =>
+                update.mutate({ userId, taskAccess: previous }, { onError: (error) => toast(errorMessage(error), 'error') }),
+            },
+          )
         },
         onError: (error) => toast(errorMessage(error), 'error'),
       },
@@ -80,23 +71,25 @@ function AccessDialog({ member, projectId, onClose, onRemove }) {
     <Dialog open={Boolean(member)} onClose={close} variant="page" width={500} labelledBy={`${id}-title`}>
       {member && (
         <>
-          <MobileBackBar label="Members" onBack={close} />
+          <MobileBackBar label={t('features:members.title')} onBack={close} />
           <form onSubmit={save} className="flex flex-col px-5 pt-3 pb-6 sm:px-6 sm:pt-6">
-            <p className="hidden text-xs font-semibold text-muted uppercase sm:block">Task access</p>
+            <p className="hidden text-xs font-semibold text-muted uppercase sm:block">{t('features:members.taskAccessEyebrow')}</p>
             <h2 id={`${id}-title`} className="text-[26px] font-bold text-body sm:mt-2 sm:text-[22px] sm:font-semibold">
-              <span className="sm:hidden">Manage access</span>
+              <span className="sm:hidden">{t('features:members.manageAccess')}</span>
               <span className="sr-only sm:not-sr-only">
-                <span className="sm:hidden"> for </span>{member.username}
+                <span className="sm:hidden"> </span><bdi>{member.username}</bdi>
               </span>
             </h2>
-            <p className="mt-3 text-[15px] font-semibold text-body sm:hidden">{member.username} · Team Member</p>
+            <p className="mt-3 text-[15px] font-semibold text-body sm:hidden">
+              <bdi>{member.username}</bdi> · {t('common:role.teamMember')}
+            </p>
             <fieldset className="mt-4 flex flex-col gap-3 sm:mt-6">
-              <legend className="sr-only">Task access for {member.username}</legend>
-              {ACCESS_OPTIONS.map((option) => {
-                const checked = value === option.value
+              <legend className="sr-only">{t('features:members.taskAccessLegend', { username: member.username })}</legend>
+              {ACCESS_VALUES.map((optionValue) => {
+                const checked = value === optionValue
                 return (
                   <label
-                    key={option.value}
+                    key={optionValue}
                     className={`flex cursor-pointer gap-3 rounded-[10px] border px-4 py-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
                       checked ? 'border-[#668a66] bg-nav-active' : 'border-line bg-white hover:bg-surface'
                     }`}
@@ -104,19 +97,19 @@ function AccessDialog({ member, projectId, onClose, onRemove }) {
                     <input
                       type="radio"
                       name={`${id}-access`}
-                      value={option.value}
+                      value={optionValue}
                       checked={checked}
-                      onChange={() => setPicked(option.value)}
-                      aria-describedby={`${id}-${option.value}-help`}
+                      onChange={() => setPicked(optionValue)}
+                      aria-describedby={`${id}-${optionValue}-help`}
                       className="mt-px size-[18px] shrink-0 accent-action"
                     />
                     <span className="flex flex-col gap-0.5">
                       <span className="text-[15px] leading-[19px] font-semibold text-body">
-                        {option.label}
-                        {option.tag && ` · ${option.tag}`}
+                        {taskAccessLabel(optionValue)}
+                        {optionValue === 'EDIT_ASSIGNED' && ` · ${t('features:members.defaultTag')}`}
                       </span>
-                      <span id={`${id}-${option.value}-help`} className="text-label leading-4 text-muted">
-                        {option.help}
+                      <span id={`${id}-${optionValue}-help`} className="text-label leading-4 text-muted">
+                        {taskAccessHelp(optionValue)}
                       </span>
                     </span>
                   </label>
@@ -132,16 +125,16 @@ function AccessDialog({ member, projectId, onClose, onRemove }) {
                     close()
                     onRemove(member)
                   }}
-                  className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-blocked hover:bg-priority-high-bg max-sm:order-last max-sm:w-full max-sm:justify-center sm:mr-auto sm:min-h-10"
+                  className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-blocked hover:bg-priority-high-bg max-sm:order-last max-sm:w-full max-sm:justify-center sm:me-auto sm:min-h-10"
                 >
-                  Remove from project
+                  {t('features:members.removeFromProject')}
                 </button>
               )}
               <Button variant="secondary" onClick={close} className="max-sm:hidden">
-                Cancel
+                {t('common:actions.cancel')}
               </Button>
               <Button type="submit" loading={update.isPending} fullOnPhone>
-                Save access
+                {t('features:members.saveAccess')}
               </Button>
             </div>
           </form>
@@ -154,8 +147,9 @@ function AccessDialog({ member, projectId, onClose, onRemove }) {
 const columns = 'lg:grid lg:grid-cols-[minmax(0,400fr)_170px_minmax(0,370fr)_150px] lg:items-center'
 
 function MemberRow({ member, isOwner, isYou, onManage, onLeave }) {
+  const { t } = useTranslation(['features', 'common'])
   const owner = member.role === 'OWNER'
-  const access = owner ? 'Full access' : taskAccessLabel(member.taskAccess)
+  const access = owner ? t('features:members.fullAccess') : taskAccessLabel(member.taskAccess)
   return (
     <li
       className={`row-hover flex min-h-16 items-center gap-3 rounded-card border border-line bg-white px-[14px] py-3 lg:h-[78px] lg:gap-0 lg:rounded-none lg:border-0 lg:border-b lg:px-5 lg:py-0 ${columns}`}
@@ -164,10 +158,12 @@ function MemberRow({ member, isOwner, isYou, onManage, onLeave }) {
         <Avatar username={member.username} size="lg" />
         <div className="min-w-0">
           <p className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-[15px] leading-5 font-semibold text-body lg:text-sm">{member.username}</span>
-            {isYou && <span className="shrink-0 rounded-full bg-[#f1f3f0] px-2 py-0.5 text-xs font-medium text-body">You</span>}
+            <span className="truncate text-[15px] leading-5 font-semibold text-body lg:text-sm"><bdi>{member.username}</bdi></span>
+            {isYou && <span className="shrink-0 rounded-full bg-[#f1f3f0] px-2 py-0.5 text-xs font-medium text-body">{t('features:members.you')}</span>}
           </p>
-          <p className="text-xs text-muted lg:hidden">{owner ? 'Project Owner · Full access' : `Team Member · ${access}`}</p>
+          <p className="text-xs text-muted lg:hidden">
+            {owner ? t('features:members.ownerMobileMeta') : t('features:members.memberMobileMeta', { access })}
+          </p>
         </div>
       </div>
       <div className="hidden lg:block">
@@ -176,34 +172,34 @@ function MemberRow({ member, isOwner, isYou, onManage, onLeave }) {
             owner ? 'bg-[#e8f0e5] py-2' : 'border border-line py-[7px]'
           }`}
         >
-          {owner ? 'Project Owner' : 'Team Member'}
+          {owner ? t('common:role.projectOwner') : t('common:role.teamMember')}
         </span>
       </div>
       <p className="hidden text-sm text-muted lg:block">{access}</p>
       <div className="flex justify-end gap-1">
         {isOwner && !owner && (
-            <button
-              type="button"
-              onClick={() => onManage(member)}
-              aria-label={`Manage access for ${member.username}`}
-              className="inline-flex size-11 items-center justify-center rounded-full text-body hover:bg-surface lg:h-10 lg:w-auto lg:border lg:border-line lg:px-3.5 lg:text-xs lg:font-medium lg:whitespace-nowrap"
-            >
-              <span className="lg:hidden">
-                <ChevronIcon />
-              </span>
-              <span aria-hidden="true" className="hidden lg:inline">
-                Manage access
-              </span>
-            </button>
+          <button
+            type="button"
+            onClick={() => onManage(member)}
+            aria-label={t('features:members.manageAccessFor', { username: member.username })}
+            className="inline-flex size-11 items-center justify-center rounded-full text-body hover:bg-surface lg:h-10 lg:w-auto lg:border lg:border-line lg:px-3.5 lg:text-xs lg:font-medium lg:whitespace-nowrap"
+          >
+            <span className="lg:hidden">
+              <ChevronIcon />
+            </span>
+            <span aria-hidden="true" className="hidden lg:inline">
+              {t('features:members.manageAccess')}
+            </span>
+          </button>
         )}
         {!isOwner && isYou && onLeave && (
           <button
             type="button"
             onClick={() => onLeave(member)}
-            aria-label="Leave project"
+            aria-label={t('features:members.leaveProject')}
             className="inline-flex min-h-11 items-center justify-center rounded-full px-2 text-xs font-medium text-blocked hover:bg-priority-high-bg lg:px-2.5"
           >
-            Leave project
+            {t('features:members.leaveProject')}
           </button>
         )}
       </div>
@@ -218,7 +214,7 @@ function MemberActionError({ error, projectId }) {
     <div role="alert" className="flex flex-col gap-1.5 text-sm text-blocked">
       <p>{errorMessage(error)}</p>
       {tasks.length > 0 && (
-        <ul className="list-disc pl-5 text-body">
+        <ul className="list-disc ps-5 text-body">
           {tasks.map((task) => (
             <li key={task.taskId ?? task.message}>
               {task.taskId ? (
@@ -238,13 +234,14 @@ function MemberActionError({ error, projectId }) {
 
 // Invitations not yet answered, with a way to withdraw each one. Only the owner sees them (review M7).
 function PendingInvitations({ invitations, projectId }) {
+  const { t } = useTranslation('features')
   const cancel = useCancelInvitation(projectId)
   const toast = useToast()
   if (!invitations.length) return null
 
   function withdraw(invitation) {
     cancel.mutate(invitation.id, {
-      onSuccess: () => toast(`The invitation to ${invitation.username} was cancelled.`),
+      onSuccess: () => toast(t('members.invitationCancelledToast', { username: invitation.username })),
       onError: (error) => toast(errorMessage(error), 'error'),
     })
   }
@@ -252,7 +249,7 @@ function PendingInvitations({ invitations, projectId }) {
   return (
     <section aria-labelledby="pending-invitations" className="mt-8 flex flex-col gap-3">
       <h2 id="pending-invitations" className="text-base font-semibold text-body">
-        Pending invitations · {invitations.length}
+        {t('members.pendingTitle', { count: invitations.length })}
       </h2>
       <ul className="list-enter flex flex-col gap-2.5">
         {invitations.map((invitation) => (
@@ -263,9 +260,9 @@ function PendingInvitations({ invitations, projectId }) {
             <span className="flex min-w-0 items-center gap-3">
               <Avatar username={invitation.username} />
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-semibold text-body">{invitation.username}</span>
+                <span className="truncate text-sm font-semibold text-body"><bdi>{invitation.username}</bdi></span>
                 <span className="text-xs text-muted">
-                  Invited {formatShortDate(invitation.createdAt)}
+                  {t('members.invitedDate', { date: formatShortDate(invitation.createdAt) })}
                 </span>
               </span>
             </span>
@@ -273,9 +270,9 @@ function PendingInvitations({ invitations, projectId }) {
               variant="secondary"
               loading={cancel.isPending && cancel.variables === invitation.id}
               onClick={() => withdraw(invitation)}
-              aria-label={`Cancel the invitation to ${invitation.username}`}
+              aria-label={t('members.cancelInvitationFor', { username: invitation.username })}
             >
-              Cancel invitation
+              {t('members.cancelInvitation')}
             </Button>
           </li>
         ))}
@@ -285,6 +282,7 @@ function PendingInvitations({ invitations, projectId }) {
 }
 
 function RemoveMemberDialog({ member, projectId, onClose }) {
+  const { t } = useTranslation(['features', 'common'])
   const remove = useRemoveMember(projectId)
   const toast = useToast()
 
@@ -292,7 +290,7 @@ function RemoveMemberDialog({ member, projectId, onClose }) {
     remove.mutate(member.userId, {
       onSuccess: () => {
         onClose()
-        toast(`${member.username} was removed from the project.`)
+        toast(t('features:members.removedToast', { username: member.username }))
       },
     })
   }
@@ -301,15 +299,15 @@ function RemoveMemberDialog({ member, projectId, onClose }) {
     <Dialog
       open={Boolean(member)}
       onClose={onClose}
-      title={member ? `Remove ${member.username} from this project?` : undefined}
-      description="They lose access to this project and need a new invitation to rejoin."
+      title={member ? t('features:members.removeTitle', { username: member.username }) : undefined}
+      description={t('features:members.removeDescription')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button variant="danger" loading={remove.isPending} onClick={confirm}>
-            Remove member
+            {t('features:members.removeConfirm')}
           </Button>
         </>
       }
@@ -320,6 +318,7 @@ function RemoveMemberDialog({ member, projectId, onClose }) {
 }
 
 function LeaveProjectDialog({ project, open, onClose }) {
+  const { t } = useTranslation(['features', 'common'])
   const leave = useLeaveProject(project.id)
   const navigate = useNavigate()
   const toast = useToast()
@@ -329,7 +328,7 @@ function LeaveProjectDialog({ project, open, onClose }) {
       onSuccess: () => {
         onClose()
         navigate('/projects')
-        toast(`You left ${project.name}.`)
+        toast(t('features:members.leftToast', { name: project.name }))
       },
     })
   }
@@ -338,15 +337,15 @@ function LeaveProjectDialog({ project, open, onClose }) {
     <Dialog
       open={open}
       onClose={onClose}
-      title={`Leave ${project.name}?`}
-      description="You lose access and need a new invitation to rejoin. Your messages and task history stay in the project."
+      title={t('features:members.leaveTitle', { name: project.name })}
+      description={t('features:members.leaveDescription')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button variant="danger" loading={leave.isPending} onClick={confirm}>
-            Leave project
+            {t('features:members.leaveProject')}
           </Button>
         </>
       }
@@ -358,6 +357,7 @@ function LeaveProjectDialog({ project, open, onClose }) {
 
 // US-09: everyone sees the owner and members; only the owner sees the controls.
 export default function MembersPage() {
+  const { t } = useTranslation('features')
   const { project } = useOutletContext()
   const members = useMembers(project.id)
   const [inviting, setInviting] = useState(false)
@@ -367,23 +367,23 @@ export default function MembersPage() {
   const isOwner = project.permissions.canManageMembers
   const me = useMe()
   const list = members.data?.members ?? []
-  useDocumentTitle('Members', project.name)
+  useDocumentTitle(t('members.title'), project.name)
 
   return (
     <section>
       {/* The main action sits beside the page title, as on Home and the board. */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-title font-bold text-body">Members</h1>
+          <h1 className="text-title font-bold text-body">{t('members.title')}</h1>
           {members.data && (
             <p className="text-sm text-muted">
-              {list.length} project {list.length === 1 ? 'member' : 'members'}
+              {t('members.memberCount', { count: list.length })}
             </p>
           )}
         </div>
         {members.data && isOwner && (
           <Button onClick={() => setInviting(true)} fullOnPhone>
-            Invite member
+            {t('members.inviteMember')}
           </Button>
         )}
       </div>
@@ -391,7 +391,7 @@ export default function MembersPage() {
       {members.isPending && <MemberRowsSkeleton />}
       {members.isError && (
         <div className="mt-6">
-          <ErrorState title="Members could not be loaded" message={errorMessage(members.error)} onRetry={() => members.refetch()} />
+          <ErrorState title={t('members.loadError')} message={errorMessage(members.error)} onRetry={() => members.refetch()} />
         </div>
       )}
       {members.data && (
@@ -401,12 +401,12 @@ export default function MembersPage() {
               aria-hidden="true"
               className={`hidden h-12 border-b border-line bg-[#f6f8f6] px-5 text-xs leading-4 font-semibold text-muted ${columns}`}
             >
-              <span>Member</span>
-              <span>Role</span>
-              <span>Access</span>
+              <span>{t('members.colMember')}</span>
+              <span>{t('members.colRole')}</span>
+              <span>{t('members.colAccess')}</span>
               <span />
             </div>
-            <ul aria-label="Project members" data-tour="members" className="list-enter flex flex-col gap-2.5 lg:gap-0">
+            <ul aria-label={t('members.listLabel')} data-tour="members" className="list-enter flex flex-col gap-2.5 lg:gap-0">
               {list.map((member) => (
                 <MemberRow
                   key={member.userId}
@@ -424,12 +424,14 @@ export default function MembersPage() {
       )}
 
       {isOwner && <InviteDialog open={inviting} onClose={() => setInviting(false)} projectId={project.id} />}
-      {isOwner && <AccessDialog
+      {isOwner && (
+        <AccessDialog
           member={managing}
           projectId={project.id}
           onClose={() => setManaging(null)}
           onRemove={apiReady.memberRemoval ? setRemoving : undefined}
-        />}
+        />
+      )}
       {isOwner && <RemoveMemberDialog member={removing} projectId={project.id} onClose={() => setRemoving(null)} />}
       {!isOwner && <LeaveProjectDialog project={project} open={leaving} onClose={() => setLeaving(false)} />}
     </section>

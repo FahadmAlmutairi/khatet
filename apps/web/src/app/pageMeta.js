@@ -1,8 +1,10 @@
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 
 // G12: each page names itself in the browser tab, most specific part first.
 export function useDocumentTitle(...parts) {
-  const title = [...parts.filter(Boolean), 'Khatet'].join(' · ')
+  const { t } = useTranslation('common')
+  const title = [...parts.filter(Boolean), t('appName')].join(' · ')
   useEffect(() => {
     document.title = title
   }, [title])

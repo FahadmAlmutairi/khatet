@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useDocumentTitle } from '../../app/pageMeta.js'
@@ -20,16 +21,17 @@ import ImportDialog from './import/ImportDialog.jsx'
 import { importAvailable } from '../../api/config.js'
 import { COVERS_PAGE_QUERY } from '../../lib/inertOthers.js'
 
-function accessNote(project) {
+function accessNote(project, t) {
   if (project.role === 'OWNER' || project.taskAccess === 'EDIT_ALL') return null
   if (project.taskAccess === 'EDIT_ASSIGNED') {
-    return { label: 'Your tasks only', text: 'You can edit and move only the tasks assigned to you.' }
+    return { label: t('board.yourTasksOnly'), text: t('board.yourTasksOnlyHelp') }
   }
-  return { label: 'View only', text: 'You can view tasks but not change them. Ask the project owner for edit access.' }
+  return { label: t('board.viewOnly'), text: t('board.viewOnlyHelp') }
 }
 
 // US-21: tasks grouped by status, with Backlog kept apart under the lanes (Figma 324:778).
 export default function BoardPage() {
+  const { t } = useTranslation('workspace')
   const { project } = useOutletContext()
   const tasks = useTasks(project.id)
   const members = useMembers(project.id)
@@ -43,12 +45,25 @@ export default function BoardPage() {
   const [importing, setImporting] = useState(false)
   // US-33: only the owner imports tasks from a CSV file.
   const canImport = importAvailable && project.role === 'OWNER'
-  const [chatOpen, setChatOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(() => searchParams.get('chat') === '1')
+  const [handledChatParam, setHandledChatParam] = useState(false)
+  if (searchParams.get('chat') === '1' && !handledChatParam) {
+    setHandledChatParam(true)
+    if (!chatOpen) setChatOpen(true)
+  } else if (searchParams.get('chat') !== '1' && handledChatParam) {
+    setHandledChatParam(false)
+  }
+  useEffect(() => {
+    if (searchParams.get('chat') !== '1') return
+    const next = new URLSearchParams(searchParams)
+    next.delete('chat')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const chatButtonRef = useRef(null)
   // A card moved from its menu lands in another lane as a new element, so focus goes back to it there (NFR-04).
   const focusAfterMove = useRef(null)
   const openTaskId = searchParams.get('task')
-  useDocumentTitle('Board', project.name)
+  useDocumentTitle(t('board.title'), project.name)
 
   const usernames = useMemo(
     () => new Map((members.data?.members ?? []).map((member) => [member.userId, member.username])),
@@ -152,12 +167,15 @@ export default function BoardPage() {
           if (restoreBlocked) {
             updateTask.mutate(
               { taskId: task.id, patch: restoreBlocked },
-              { onError: (error) => toast(`The Blocked flag on “${task.title}” could not be restored. ${errorMessage(error)}`, 'error') },
+              {
+                onError: (error) =>
+                  toast(t('board.blockedRestoreFailedToast', { title: task.title, error: errorMessage(error) }), 'error'),
+              },
             )
           }
           if (quiet || status === task.status) return
           // Undo puts the card back in its old column and place.
-          toast(`“${task.title}” moved to ${statusLabel(status)}.`, 'info', {
+          toast(t('board.movedToast', { title: task.title, status: statusLabel(status) }), 'info', {
             onUndo: () =>
               move({ ...task, status }, task.status, task.position, {
                 quiet: true,
@@ -168,7 +186,7 @@ export default function BoardPage() {
         onError: (error) => {
           // The card goes back to its old lane, and focus follows it there.
           if (focusAfterMove.current?.taskId === task.id) focusAfterMove.current = { taskId: task.id, status: task.status }
-          toast(`“${task.title}” could not be moved and is back in its place. ${errorMessage(error)}`, 'error')
+          toast(t('board.moveFailedToast', { title: task.title, error: errorMessage(error) }), 'error')
         },
       },
     )
@@ -198,15 +216,15 @@ export default function BoardPage() {
     setChatOpen(true)
   }
 
-  const note = accessNote(project)
+  const note = accessNote(project, t)
 
   return (
-    // On desktop the open chat sits on the right, so the board makes room for it.
-    <section className={`flex flex-col gap-6 ${chatOpen ? 'lg:mr-[356px]' : ''}`}>
+    // On desktop the open chat sits on the end edge, so the board makes room for it.
+    <section className={`flex flex-col gap-6 ${chatOpen ? 'lg:me-[356px]' : ''}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-title font-bold break-words text-body">{project.name}</h1>
+            <h1 className="text-title font-bold break-words text-body"><bdi>{project.name}</bdi></h1>
             {note && <StateBadge label={note.label}>{note.text}</StateBadge>}
           </div>
         </div>
@@ -221,23 +239,23 @@ export default function BoardPage() {
             data-tour="chat"
           >
             <ChatIcon />
-            Project chat
+            {t('board.projectChat')}
           </Button>
           {/* Inviting from the board takes 3 taps on any screen, without opening the menu for Members (NFR-01). */}
           {project.permissions.canManageMembers && (
             <Button variant="secondary" onClick={() => setInviting(true)}>
-              Invite member
+              {t('board.inviteMember')}
             </Button>
           )}
           {canImport && (
             <Button variant="secondary" onClick={() => setImporting(true)}>
-              Import tasks
+              {t('board.importTasks')}
             </Button>
           )}
           {project.permissions.canCreateTask && (
             <Button onClick={() => setCreating(true)} disabled={!members.data} className="gap-1.5">
               <PlusIcon />
-              Add task
+              {t('board.addTask')}
             </Button>
           )}
         </div>
@@ -246,17 +264,15 @@ export default function BoardPage() {
       <div>
         {(tasks.isPending || members.isPending) && <BoardSkeleton />}
         {tasks.isError && (
-          <ErrorState title="The board could not be loaded" message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />
+          <ErrorState title={t('board.loadError')} message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />
         )}
         {/* The project exists and you are in it, but nobody has added a task yet. The empty lanes stay below. */}
         {tasks.data?.length === 0 && members.data && (
           <div className="mb-4">
             <Notice>
-              <p className="font-semibold">This project has no tasks yet.</p>
+              <p className="font-semibold">{t('board.emptyTitle')}</p>
               <p className="mt-1">
-                {project.permissions.canCreateTask
-                  ? 'Add the first task to start the board.'
-                  : 'Tasks appear here when the project owner or a member with Edit all tasks access adds them.'}
+                {project.permissions.canCreateTask ? t('board.emptyCanCreate') : t('board.emptyCannotCreate')}
               </p>
             </Notice>
           </div>
@@ -273,20 +289,20 @@ export default function BoardPage() {
               onSearchChange={changeSearch}
             />
             <p role="status" className="sr-only">
-              {searchText || hasFilters ? `${filteredTasks.length} of ${tasks.data.length} tasks shown` : ''}
+              {searchText || hasFilters ? t('board.tasksShown', { shown: filteredTasks.length, total: tasks.data.length }) : ''}
             </p>
             {searchText && filteredTasks.length === 0 && tasks.data.length > 0 ? (
               <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface p-8 text-center">
-                <p className="text-body">No tasks match your search</p>
+                <p className="text-body">{t('board.noSearchMatch')}</p>
                 <Button variant="secondary" onClick={clearSearch} className="mt-4">
-                  Clear search
+                  {t('board.clearSearch')}
                 </Button>
               </div>
             ) : hasFilters && filteredTasks.length === 0 && tasks.data.length > 0 ? (
               <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface p-8 text-center">
-                <p className="text-body">No tasks match these filters</p>
+                <p className="text-body">{t('board.noFilterMatch')}</p>
                 <Button variant="secondary" onClick={clearFilters} className="mt-4">
-                  Clear filters
+                  {t('board.clearFilters')}
                 </Button>
               </div>
             ) : (
@@ -315,7 +331,7 @@ export default function BoardPage() {
       {canImport && <ImportDialog open={importing} onClose={() => setImporting(false)} projectId={project.id} />}
 
       {project.permissions.canManageMembers && (
-        <InviteDialog open={inviting} onClose={() => setInviting(false)} projectId={project.id} backLabel="Board" />
+        <InviteDialog open={inviting} onClose={() => setInviting(false)} projectId={project.id} backLabel={t('board.title')} />
       )}
 
       {members.data && (
@@ -325,7 +341,7 @@ export default function BoardPage() {
             onClose={() => setCreating(false)}
             projectId={project.id}
             members={members.data.members}
-            onCreated={(task) => toast(`“${task.title}” was added to To Do.`)}
+            onCreated={(task) => toast(t('board.addedToTodoToast', { title: task.title }))}
           />
           <TaskDetails
             projectName={project.name}

@@ -9,6 +9,16 @@
     <meta name="theme-color" content="#F8FAF7" />
     <meta name="color-scheme" content="light" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      ;(function () {
+        try {
+          var saved = localStorage.getItem('khatet.locale')
+          var locale = saved === 'ar' || saved === 'en' ? saved : (navigator.language || '').toLowerCase().indexOf('ar') === 0 ? 'ar' : 'en'
+          document.documentElement.lang = locale
+          document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
+        } catch (e) {}
+      })()
+    </script>
     <title>Khatet: project management for small teams</title>
     <meta name="description" content="Khatet is a simple project management website for teams. Plan tasks on a Kanban board, track progress and talk through the work in one shared place." />
     <link rel="canonical" href="https://khatet.vercel.app/" />

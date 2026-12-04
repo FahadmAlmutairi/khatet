@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useTranslation } from 'react-i18next'
 import { useLocation, useNavigate } from 'react-router'
 import { useTasks } from '../../api/hooks.js'
 import { CloseIcon } from '../../components/icons.jsx'
@@ -8,62 +9,53 @@ import { reducedMotion } from '../../lib/motion.js'
 import { DEMO_PROJECT_ID, setTourStep, useLeaveDemo, useTourStep } from './demo.js'
 import './tour.css'
 
-// The guided tour of the live demo. Each step opens a real page of the sample project, lights up one
-// part of it and explains it in a small card. It is not modal: the page stays usable, so a visitor can
-// try what the step describes (for example moving a card) and then press Next.
-//
-// Accessibility: the card is a labelled dialog that takes focus when a step opens, Escape closes it,
-// Back and Next are real buttons, nothing advances on a timer, and the step that teaches moving a card
-// names the keyboard path (More actions, then Move to) alongside dragging.
-
 const TOUR_STEPS = [
   {
     path: 'overview',
     target: '[data-tour="needs-attention"]',
-    title: 'Start with what needs attention',
-    body: 'Blocked and overdue tasks show up here first.',
+    titleKey: 'demo.steps.s1Title',
+    bodyKey: 'demo.steps.s1Body',
   },
   {
     path: 'board',
     target: '[data-task-id="t-7"]',
-    title: 'Move work across the board',
-    body: 'Drag this card to Ready for Review, or use its More actions menu.',
-    // Shown once the card has moved, however it was moved.
+    titleKey: 'demo.steps.s2Title',
+    bodyKey: 'demo.steps.s2Body',
     done: (tasks) => {
       const task = tasks?.find((item) => item.id === 't-7')
       return Boolean(task && task.status !== 'IN_PROGRESS')
     },
-    success: 'Moved. The whole team sees it.',
+    successKey: 'demo.steps.s2Success',
   },
   {
     path: 'board',
     target: '[data-task-id="t-6"]',
-    title: 'Blocked is a flag, not a column',
-    body: 'A blocked task keeps its place and shows why it is stuck.',
+    titleKey: 'demo.steps.s3Title',
+    bodyKey: 'demo.steps.s3Body',
   },
   {
     path: 'board',
     target: '[data-tour="chat"]',
-    title: 'Talk right next to the work',
-    body: 'Message the team. Type # to mention a task, or @ to mention a member.',
+    titleKey: 'demo.steps.s4Title',
+    bodyKey: 'demo.steps.s4Body',
   },
   {
     path: 'report',
     target: '[data-tour="generate-report"]',
-    title: 'Ask for a project report',
-    body: 'Get a summary, warnings and suggestions. It never changes your project.',
+    titleKey: 'demo.steps.s5Title',
+    bodyKey: 'demo.steps.s5Body',
   },
   {
     path: 'members',
     target: '[data-tour="members"]',
-    title: 'Invite your team and set access',
-    body: 'Invite teammates and choose what each person can edit.',
+    titleKey: 'demo.steps.s6Title',
+    bodyKey: 'demo.steps.s6Body',
   },
   {
     path: null,
     target: null,
-    title: 'You are ready to plan',
-    body: 'Keep exploring, or create your own account.',
+    titleKey: 'demo.steps.s7Title',
+    bodyKey: 'demo.steps.s7Body',
   },
 ]
 
@@ -81,7 +73,6 @@ function sameBox(a, b) {
   )
 }
 
-// The target's box, grown to include any menu it has open (a card's More actions menu hangs below it).
 function targetBox(node) {
   const boxes = [node, ...node.querySelectorAll('[role="menu"]')].map((item) => item.getBoundingClientRect())
   const top = Math.min(...boxes.map((box) => box.top))
@@ -91,8 +82,6 @@ function targetBox(node) {
   return { top, left, bottom, right, width: right - left, height: bottom - top }
 }
 
-// A modal window (task details, a confirmation) or the phone sidebar makes the rest of the page
-// inert, so the tour steps aside until it closes.
 function somethingModalIsOpen() {
   return Boolean(document.querySelector('dialog[open]') || document.getElementById('mobile-sidebar'))
 }
@@ -117,8 +106,8 @@ function placeCard(box, height) {
   return { left: clampLeft(viewportWidth - width - MARGIN), top: viewportHeight - height - MARGIN, width }
 }
 
-// Shown on a step that asks the visitor to do something, once it is done.
 function StepSuccess({ step }) {
+  const { t } = useTranslation('public')
   const tasks = useTasks(DEMO_PROJECT_ID)
   if (!step.done?.(tasks.data)) return null
   return (
@@ -127,12 +116,13 @@ function StepSuccess({ step }) {
         <circle cx="8" cy="8" r="8" fill="var(--color-status-done)" />
         <path d="m4.6 8.3 2.2 2.2 4.6-4.9" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      {step.success}
+      {t(step.successKey)}
     </p>
   )
 }
 
 function TourCard({ index }) {
+  const { t } = useTranslation(['public', 'common'])
   const step = TOUR_STEPS[index]
   const last = index === TOUR_STEPS.length - 1
   const navigate = useNavigate()
@@ -145,7 +135,6 @@ function TourCard({ index }) {
   const [modalOpen, setModalOpen] = useState(false)
   const [cardHeight, setCardHeight] = useState(220)
   const [, setViewport] = useState(0)
-  // A new step starts without a target until its page has drawn it.
   const [shownIndex, setShownIndex] = useState(index)
   if (shownIndex !== index) {
     setShownIndex(index)
@@ -153,7 +142,6 @@ function TourCard({ index }) {
     setSearching(Boolean(step.target))
   }
 
-  // The card is placed from its height, which changes with the step's text and the success note.
   useEffect(() => {
     const card = cardRef.current
     if (!card || typeof ResizeObserver === 'undefined') return undefined
@@ -162,15 +150,12 @@ function TourCard({ index }) {
     return () => observer.disconnect()
   }, [modalOpen])
 
-  // Each step opens its page of the sample project.
   useEffect(() => {
     if (!step.path) return
     const page = `/projects/${DEMO_PROJECT_ID}/${step.path}`
     if (window.location.pathname !== page) navigate(page)
   }, [index, step.path, navigate])
 
-  // Finds the step's target once its page has loaded, brings it into view and follows it while the
-  // page scrolls or changes size.
   useEffect(() => {
     if (!step.target) return undefined
     let node = null
@@ -204,7 +189,6 @@ function TourCard({ index }) {
       }
       setSearching(false)
       const behavior = reducedMotion() ? 'auto' : 'smooth'
-      // Sideways first (the phone board scrolls between columns), then the page itself.
       node.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'auto' })
       const rect = node.getBoundingClientRect()
       const phone = window.innerWidth < PHONE
@@ -219,8 +203,6 @@ function TourCard({ index }) {
     frame = requestAnimationFrame(find)
     window.addEventListener('scroll', queueMeasure, { capture: true, passive: true })
     window.addEventListener('resize', queueMeasure)
-    // A card that moves column slides there with a transform, which no observer reports, so check
-    // the target's place a few times a second as well.
     const poll = window.setInterval(() => node && queueMeasure(), 250)
     return () => {
       cancelAnimationFrame(frame)
@@ -231,13 +213,11 @@ function TourCard({ index }) {
     }
   }, [index, step.target, pathname])
 
-  // Steps aside while a modal window is open, and comes back when it closes.
   useEffect(() => {
     const check = () => setModalOpen(somethingModalIsOpen())
     check()
     const observer = new MutationObserver(check)
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['open'] })
-    // The card's place depends on the window size, even when the step has no target.
     const onResize = () => setViewport((value) => value + 1)
     window.addEventListener('resize', onResize)
     return () => {
@@ -246,7 +226,6 @@ function TourCard({ index }) {
     }
   }, [])
 
-  // The card takes focus when its step opens, so a screen reader reads the new step.
   useLayoutEffect(() => {
     headingRef.current?.focus({ preventScroll: true })
   }, [index, modalOpen])
@@ -262,7 +241,6 @@ function TourCard({ index }) {
 
   return createPortal(
     <>
-      {/* The page dims around the lit-up target; clicks pass through to the page. */}
       {box ? (
         <div
           aria-hidden="true"
@@ -295,46 +273,46 @@ function TourCard({ index }) {
       >
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs font-semibold text-action">
-            Step {index + 1} of {TOUR_STEPS.length}
+            {t('public:demo.stepOf', { current: index + 1, total: TOUR_STEPS.length })}
           </p>
           <button
             type="button"
             onClick={close}
-            aria-label="Close tour"
-            className="-mt-2 -mr-2 inline-flex size-11 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-heading sm:size-9"
+            aria-label={t('public:demo.closeTour')}
+            className="-mt-2 -me-2 inline-flex size-11 items-center justify-center rounded-lg text-muted hover:bg-surface hover:text-heading sm:size-9"
           >
             <CloseIcon size={16} />
           </button>
         </div>
         <h2 id="tour-step-title" ref={headingRef} tabIndex={-1} className="text-lg leading-snug font-semibold text-heading focus:outline-none">
-          {step.title}
+          {t(`public:${step.titleKey}`)}
         </h2>
         <p id="tour-step-body" className="mt-1.5 text-sm leading-relaxed text-muted">
-          {step.body}
+          {t(`public:${step.bodyKey}`)}
         </p>
         {step.done && <StepSuccess step={step} />}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <span aria-hidden="true" className="flex gap-1">
             {TOUR_STEPS.map((item, dot) => (
-              <span key={item.title} className={`h-1.5 rounded-full transition-[width] duration-200 ${dot === index ? 'w-4 bg-action' : 'w-1.5 bg-surface-subtle'}`} />
+              <span key={item.titleKey} className={`h-1.5 rounded-full transition-[width] duration-200 ${dot === index ? 'w-4 bg-action' : 'w-1.5 bg-surface-subtle'}`} />
             ))}
           </span>
-          <span className="ml-auto flex gap-2">
+          <span className="ms-auto flex gap-2">
             {last ? (
               <>
                 <Button variant="secondary" onClick={close}>
-                  Keep exploring
+                  {t('public:demo.keepExploring')}
                 </Button>
-                <Button onClick={() => leaveDemo('/sign-in')}>Create an account</Button>
+                <Button onClick={() => leaveDemo('/sign-in')}>{t('public:demo.createAccount')}</Button>
               </>
             ) : (
               <>
                 {index > 0 && (
                   <Button variant="secondary" onClick={() => setTourStep(index - 1)}>
-                    Back
+                    {t('common:actions.back')}
                   </Button>
                 )}
-                <Button onClick={() => setTourStep(index + 1)}>Next</Button>
+                <Button onClick={() => setTourStep(index + 1)}>{t('common:actions.next')}</Button>
               </>
             )}
           </span>

@@ -61,8 +61,8 @@ export default function InfoTip({ label, children, align = 'left' }) {
           id={tipId}
           role="tooltip"
           data-motion="enter"
-          className={`absolute top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-heading px-3 py-2 text-left text-sm leading-5 font-normal tracking-normal text-white normal-case shadow-lg ${
-            align === 'right' ? 'right-0' : 'left-0'
+          className={`absolute top-full z-40 mt-2 w-64 max-w-[calc(100vw-2rem)] rounded-lg bg-heading px-3 py-2 text-start text-sm leading-5 font-normal tracking-normal text-white normal-case shadow-lg ${
+            align === 'right' ? 'end-0' : 'start-0'
           }`}
         >
           {children}

@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useRestoreProject } from '../../api/hooks.js'
@@ -8,6 +9,7 @@ import { useToast } from '../../components/ui/toastContext.js'
 
 // Owner only: reopens the archived project for everyone it had, then opens its overview.
 export default function RestoreProjectDialog({ project, onClose }) {
+  const { t } = useTranslation(['shell', 'common'])
   const restore = useRestoreProject()
   const navigate = useNavigate()
   const toast = useToast()
@@ -21,7 +23,7 @@ export default function RestoreProjectDialog({ project, onClose }) {
     restore.mutate(project.id, {
       onSuccess: () => {
         navigate(`/projects/${project.id}/overview`)
-        toast(`${project.name} is restored.`)
+        toast(t('shell:archive.restoredToast', { name: project.name }))
         onClose()
       },
     })
@@ -31,15 +33,15 @@ export default function RestoreProjectDialog({ project, onClose }) {
     <Dialog
       open={Boolean(project)}
       onClose={close}
-      title={project ? `Restore ${project.name}?` : ''}
-      description="The board, chat and reports open again for every member, with everything they had. Members who deleted their copy come back too. Cancelled invitations are not sent again."
+      title={project ? t('shell:archive.restoreTitle', { name: project.name }) : ''}
+      description={t('shell:archive.restoreDescription')}
       footer={
         <>
           <Button variant="secondary" onClick={close}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button loading={restore.isPending} onClick={confirm}>
-            Restore project
+            {t('shell:archive.restoreProject')}
           </Button>
         </>
       }

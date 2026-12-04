@@ -1,12 +1,21 @@
 import { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import { animate } from '../../lib/motion.js'
 import { FieldError } from '../../components/ui/Field.jsx'
 
 export const LENGTH = 6
 
+function normalizeDigits(text) {
+  return String(text ?? '')
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/\D/g, '')
+}
+
 // Six one-digit boxes that act as one field: typing moves forward, Backspace moves
 // back, and pasting or the phone's one-time-code suggestion fills every box.
-export default function CodeInput({ value, onChange, error, label = 'Verification code' }) {
+export default function CodeInput({ value, onChange, error, label }) {
+  const { i18n } = useTranslation('auth')
+  const resolvedLabel = label ?? (i18n.resolvedLanguage === 'ar' ? 'رمز التحقق' : 'Verification code')
   const id = useId()
   const refs = useRef([])
   const digits = Array.from({ length: LENGTH }, (_, index) => value[index] ?? '')
@@ -68,7 +77,7 @@ export default function CodeInput({ value, onChange, error, label = 'Verificatio
   }, [error])
 
   function fill(start, text) {
-    const incoming = text.replace(/\D/g, '')
+    const incoming = normalizeDigits(text)
     if (!incoming) return
     const next = current()
     for (let i = 0; i < incoming.length && start + i < LENGTH; i += 1) {
@@ -103,9 +112,9 @@ export default function CodeInput({ value, onChange, error, label = 'Verificatio
   return (
     <div role="group" aria-labelledby={`${id}-label`} aria-describedby={error ? `${id}-error` : undefined} className="flex flex-col gap-2">
       <span id={`${id}-label`} className="text-xs leading-normal font-medium text-body">
-        {label}
+        {resolvedLabel}
       </span>
-      <div ref={rowRef} className="flex gap-1.5 sm:gap-2.5">
+      <div ref={rowRef} dir="ltr" className="flex gap-1.5 sm:gap-2.5">
         {digits.map((digit, index) => (
           <input
             key={index}
@@ -121,7 +130,7 @@ export default function CodeInput({ value, onChange, error, label = 'Verificatio
               }
               // A full code (autofill) fills from the first box; otherwise keep the digit just typed,
               // whichever side of the old digit the caret was on.
-              if (typed.replace(/\D/g, '').length >= LENGTH) fill(0, typed)
+              if (normalizeDigits(typed).length >= LENGTH) fill(0, typed)
               else fill(index, digit ? typed.replace(digit, '') || digit : typed)
             }}
             onKeyDown={(event) => onKeyDown(event, index)}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   closestCenter,
   defaultDropAnimationSideEffects,
@@ -17,7 +18,8 @@ import { arrayMove, rectSortingStrategy, SortableContext, verticalListSortingStr
 import { ChevronIcon, PlusIcon } from '../../components/icons.jsx'
 import StatusIcon from '../../components/StatusIcon.jsx'
 import InfoTip from '../../components/ui/InfoTip.jsx'
-import { ACTIVE_STATUSES, STATUSES } from '../../lib/domain.js'
+import { isRtl } from '../../i18n/index.js'
+import { ACTIVE_STATUSES, STATUSES, statusLabel } from '../../lib/domain.js'
 import { cardRects, EASE, glideCards, playCardMoves, reducedMotion } from '../../lib/motion.js'
 import { fullPosition } from './boardPosition.js'
 import TaskCard, { TaskCardBody } from './TaskCard.jsx'
@@ -33,6 +35,7 @@ const COLUMN_PREFIX = 'column:'
 const isColumnId = (id) => String(id).startsWith(COLUMN_PREFIX)
 
 function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, onCreate }) {
+  const { t } = useTranslation('workspace')
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${status.value}`, data: { type: 'column', status: status.value } })
   const headingId = `column-${status.value}`
 
@@ -55,8 +58,8 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
       <h2 id={headingId} className="flex h-6 items-center gap-1.5 text-sm leading-[21px] font-normal text-body max-lg:sr-only">
         <StatusIcon status={status.value} />
         <span>
-          {status.label} · {tasks.length}
-          <span className="sr-only"> {tasks.length === 1 ? 'task' : 'tasks'}</span>
+          {statusLabel(status.value)} · {tasks.length}
+          <span className="sr-only"> {t('board.taskCount', { count: tasks.length })}</span>
         </span>
       </h2>
       {/* The ids keep their identity between renders: dnd-kit turns off the make-room slide for a
@@ -78,7 +81,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
           ))}
           {tasks.length === 0 && (
             <li className="flex flex-col items-start gap-2 rounded-[10px] border border-dashed border-line px-3 py-4 text-sm leading-[21px] text-muted">
-              No tasks yet.
+              {t('board.emptyColumn')}
               {onCreate && (
                 <button
                   type="button"
@@ -86,7 +89,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-control border border-line bg-white px-3 text-label font-medium text-heading hover:bg-surface lg:min-h-9"
                 >
                   <PlusIcon />
-                  Add task
+                  {t('board.addTask')}
                 </button>
               )}
             </li>
@@ -99,6 +102,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
 
 // Backlog sits under the lanes, collapsed by default (Figma 324:778, "Backlog / Secondary").
 function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, open, onToggle }) {
+  const { t } = useTranslation('workspace')
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}BACKLOG`, data: { type: 'column', status: 'BACKLOG' } })
 
   return (
@@ -113,9 +117,9 @@ function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, op
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="column-BACKLOG" className="flex items-center gap-1.5 text-sm leading-[21px] font-normal text-body">
           <StatusIcon status="BACKLOG" />
-          Backlog · {tasks.length}
-          <span className="sr-only"> {tasks.length === 1 ? 'task' : 'tasks'}</span>
-          <InfoTip label="About Backlog">Future work. Move a task to To Do when the team is ready to start it.</InfoTip>
+          {statusLabel('BACKLOG')} · {tasks.length}
+          <span className="sr-only"> {t('board.taskCount', { count: tasks.length })}</span>
+          <InfoTip label={t('board.aboutBacklog')}>{t('board.aboutBacklogBody')}</InfoTip>
         </h2>
         <button
           type="button"
@@ -124,7 +128,7 @@ function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, op
           aria-controls="backlog-tasks"
           className="inline-flex items-center gap-1.5 rounded-control border border-line bg-white px-[18px] py-[13px] text-label font-medium text-heading hover:bg-surface"
         >
-          {open ? 'Hide backlog' : 'Show backlog'}
+          {open ? t('board.hideBacklog') : t('board.showBacklog')}
           <ChevronIcon direction={open ? 'up' : 'down'} />
         </button>
       </div>
@@ -143,11 +147,11 @@ function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, op
                   onReorder={onReorder}
                   canMoveUp={index > 0}
                   canMoveDown={index < tasks.length - 1}
-                  upLabel="Move left"
-                  downLabel="Move right"
+                  upLabel={isRtl() ? t('board.moveRight') : t('board.moveLeft')}
+                  downLabel={isRtl() ? t('board.moveLeft') : t('board.moveRight')}
                 />
               ))}
-              {tasks.length === 0 && <li className="py-2 text-sm text-muted">The backlog is empty.</li>}
+              {tasks.length === 0 && <li className="py-2 text-sm text-muted">{t('board.emptyBacklog')}</li>}
             </ul>
           </SortableContext>
         )}
@@ -171,6 +175,7 @@ function idsByStatus(tasks) {
 }
 
 export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpen, onMove, onCreate }) {
+  const { t } = useTranslation('workspace')
   // Phone: the status chips work as tabs for the lane in view (one lane per screen, with its neighbours peeking in).
   const scrollerRef = useRef(null)
   const [visibleLane, setVisibleLane] = useState(0)
@@ -178,7 +183,7 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
   const [chipsAtEnd, setChipsAtEnd] = useState(false)
   function checkChipsEnd() {
     const nav = chipsRef.current
-    if (nav) setChipsAtEnd(nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1)
+    if (nav) setChipsAtEnd(Math.abs(nav.scrollLeft) + nav.clientWidth >= nav.scrollWidth - 1)
   }
   useLayoutEffect(() => {
     checkChipsEnd()
@@ -190,7 +195,9 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
     const nav = chipsRef.current
     const chip = nav?.querySelectorAll('li')[visibleLane]
     if (!nav || !chip || nav.scrollWidth <= nav.clientWidth) return
-    nav.scrollTo({ left: chip.offsetLeft - (nav.clientWidth - chip.offsetWidth) / 2, behavior: 'smooth' })
+    const centerLeft = chip.offsetLeft - (nav.clientWidth - chip.offsetWidth) / 2
+    const target = isRtl() ? centerLeft - (nav.scrollWidth - nav.clientWidth) : centerLeft
+    nav.scrollTo({ left: target, behavior: 'smooth' })
   }, [visibleLane])
   const [backlogOpen, setBacklogOpen] = useState(false)
   const [activeId, setActiveId] = useState(null)
@@ -393,13 +400,20 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
     const lanes = [...scroller.querySelectorAll(':scope > section')]
     if (!lanes.length) return
     const box = scroller.getBoundingClientRect()
+    const rtl = isRtl()
     const toStart = snapsToStart(lanes[0])
-    const anchor = toStart ? box.left + parseFloat(getComputedStyle(scroller).scrollPaddingLeft || 0) : box.left + box.width / 2
+    const style = getComputedStyle(scroller)
+    const anchor = toStart
+      ? rtl
+        ? box.right - parseFloat(style.scrollPaddingRight || 0)
+        : box.left + parseFloat(style.scrollPaddingLeft || 0)
+      : box.left + box.width / 2
     let closest = 0
     let distance = Infinity
     lanes.forEach((lane, index) => {
       const rect = lane.getBoundingClientRect()
-      const gap = Math.abs((toStart ? rect.left : rect.left + rect.width / 2) - anchor)
+      const edge = toStart ? (rtl ? rect.right : rect.left) : rect.left + rect.width / 2
+      const gap = Math.abs(edge - anchor)
       if (gap < distance) {
         distance = gap
         closest = index
@@ -412,19 +426,26 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
     const scroller = scrollerRef.current
     const lane = scroller?.querySelectorAll(':scope > section')[index]
     if (!lane) return
-    // Scroll only the lanes, not the page.
-    const left = snapsToStart(lane)
-      ? lane.offsetLeft - parseFloat(getComputedStyle(scroller).scrollPaddingLeft || 0)
-      : lane.offsetLeft - (scroller.clientWidth - lane.offsetWidth) / 2
+    const rtl = isRtl()
+    const style = getComputedStyle(scroller)
+    let left
+    if (snapsToStart(lane)) {
+      left = rtl
+        ? lane.offsetLeft + lane.offsetWidth + parseFloat(style.scrollPaddingRight || 0) - scroller.scrollWidth
+        : lane.offsetLeft - parseFloat(style.scrollPaddingLeft || 0)
+    } else {
+      const center = lane.offsetLeft - (scroller.clientWidth - lane.offsetWidth) / 2
+      left = rtl ? center - (scroller.scrollWidth - scroller.clientWidth) : center
+    }
     scroller.scrollTo({ left, behavior: 'smooth' })
     setVisibleLane(index)
   }
 
   const announcements = {
-    onDragStart: ({ active }) => `Picked up ${byId.get(active.id)?.title}.`,
+    onDragStart: ({ active }) => t('board.pickedUp', { title: byId.get(active.id)?.title }),
     onDragOver: () => undefined,
     onDragEnd: () => undefined,
-    onDragCancel: ({ active }) => `Moving ${byId.get(active.id)?.title} was cancelled.`,
+    onDragCancel: ({ active }) => t('board.moveCancelled', { title: byId.get(active.id)?.title }),
   }
 
   return (
@@ -438,13 +459,13 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
       onDragCancel={finish}
       accessibility={{
         announcements,
-        screenReaderInstructions: { draggable: 'Use the task menu to move a task to another stage, or up and down within its stage.' },
+        screenReaderInstructions: { draggable: t('board.dragInstructions') },
       }}
     >
-      {/* A soft fade at the right edge shows the chip row scrolls; it goes once the last chip is in view. */}
+      {/* A soft fade at the end edge shows the chip row scrolls; it goes once the last chip is in view. */}
       <div className="relative -mx-4 mb-3 lg:hidden">
         <nav
-          aria-label="Board columns"
+          aria-label={t('board.columnsNav')}
           ref={chipsRef}
           onScroll={checkChipsEnd}
           className="relative overflow-x-auto px-4"
@@ -461,14 +482,14 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
                   }`}
                 >
                   <StatusIcon status={status.value} />
-                  {status.label} · {ids[status.value].length}
+                  {statusLabel(status.value)} · {ids[status.value].length}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
         {!chipsAtEnd && (
-          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-linear-to-l rtl:bg-linear-to-r from-surface to-transparent" />
         )}
       </div>
       <div
@@ -512,4 +533,3 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
     </DndContext>
   )
 }
-

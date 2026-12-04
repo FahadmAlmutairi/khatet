@@ -29,13 +29,13 @@ export function parseReport(content) {
   return sections
 }
 
-// Which part of the page a heading belongs to. The prompt asks for these three
-// (apps/api/src/ai/reportPrompt.js); any other heading is shown as it is.
+// Which part of the page a heading belongs to. Accepts both English and Arabic headings
+// (section 4.6: "## ملخص التقدم", "## تنبيهات", "## اقتراحات").
 export function sectionKind(heading) {
   const text = (heading ?? '').toLowerCase()
-  if (text.includes('summary') || text.includes('progress')) return 'summary'
-  if (text.includes('warning')) return 'warnings'
-  if (text.includes('suggestion')) return 'suggestions'
+  if (text.includes('summary') || text.includes('progress') || text.includes('ملخص') || text.includes('التقدم')) return 'summary'
+  if (text.includes('warning') || text.includes('تنبيه')) return 'warnings'
+  if (text.includes('suggestion') || text.includes('اقتراح')) return 'suggestions'
   return 'other'
 }
 
@@ -50,7 +50,7 @@ export function splitItem(item) {
 }
 
 // The report as the page lays it out: summary paragraphs, then warning and suggestion items.
-// A paragraph under Warnings such as "No warnings." means there are none.
+// A paragraph under Warnings such as "No warnings." or "لا توجد تنبيهات." means there are none.
 export function reportParts(content) {
   const parts = { summary: [], warnings: [], suggestions: [], other: [] }
   for (const section of parseReport(content)) {
@@ -65,7 +65,7 @@ export function reportParts(content) {
         else parts.summary.push(...block.items)
       } else if (block.type === 'list') {
         parts[kind].push(...block.items.map(splitItem))
-      } else if (!/^no (warnings|suggestions)\b/i.test(block.text)) {
+      } else if (!/^no (warnings|suggestions)\b/i.test(block.text) && !/^لا توجد (تنبيهات|اقتراحات)/.test(block.text)) {
         parts[kind].push({ title: block.text, detail: '' })
       }
     }
