@@ -2,12 +2,16 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { errorMessage, fieldError } from '../../api/errors.js'
 import { useMe, useMembers, useMessages, useSendMessage, useTasks } from '../../api/hooks.js'
 import Avatar from '../../components/Avatar.jsx'
-import { ChatIcon, CloseIcon, SendIcon } from '../../components/icons.jsx'
+import { ChatIcon, ChevronIcon, CloseIcon, SendIcon } from '../../components/icons.jsx'
+import StatusIcon from '../../components/StatusIcon.jsx'
+import StatusPill from '../../components/StatusPill.jsx'
 import Button from '../../components/ui/Button.jsx'
 import { FieldError } from '../../components/ui/Field.jsx'
 import { ErrorState, LoadingState, Notice } from '../../components/ui/States.jsx'
+import { dueLine, statusLabel } from '../../lib/domain.js'
 import { COVERS_PAGE_QUERY, inertOthers } from '../../lib/inertOthers.js'
-import { encodeReferences, memberMentionAt, mentionAt, splitMentions, splitMessage } from './taskRefs.js'
+import { BlockedPill } from '../board/TaskCard.jsx'
+import { memberMentionAt, mentionAt, splitMentions, splitMessage, taskToken } from './taskRefs.js'
 
 const MAX_MESSAGE_LENGTH = 2000
 
@@ -23,90 +27,231 @@ function messageTime(value, now = new Date()) {
 
 const MAX_SUGGESTIONS = 6
 
-// The task reference from Figma (R38 "Task reference (link)", 1150:3502): a small bordered box with
-// "Task", the linked title and "· Blocked" for a blocked task.
-const referenceBox =
-  'mx-0.5 my-0.5 inline-flex max-w-full items-baseline gap-1.5 rounded-lg border border-line bg-[#f1f3f0] px-2.5 py-1 align-baseline font-medium'
+const taskCardClass =
+  'group block w-full rounded-[14px] border border-line px-3.5 py-3 text-left'
 
-// US-25: a mentioned task shows its current title; clicking it opens the task.
-// The API sends each title with the message; the board's own task list is the fallback.
-function TaskChip({ taskId, message, tasksById, onOpenTask }) {
-  const reference = message.references?.find((item) => item.taskId === taskId)
-  const task = tasksById?.get(taskId)
-  const title = reference ? reference.title : task?.title
-  const deleted = reference ? reference.title === null : tasksById ? !task : false
+function taskMetadata(task, memberNamesById) {
+  if (!task) return { assigneeText: '', due: null }
+  const names = (task.assigneeIds ?? [])
+    .map((id) => memberNamesById?.get(id))
+    .filter(Boolean)
+  return {
+    assigneeText: names.join(', '),
+    due: dueLine(task.dueDate, task.status),
+  }
+}
+
+// US-25: a referenced task card showing its label, status pill, title, assignees and due date.
+// Used both in the composer preview and inside sent messages (where clicking opens the task).
+function TaskReferenceCard({ taskId, message, fallbackTitle, task, memberNamesById, onOpenTask, surface = 'white' }) {
+  const reference = message?.references?.find((item) => item.taskId === taskId)
+  const title = reference ? reference.title : (task?.title ?? fallbackTitle)
+  const deleted = message ? (reference ? reference.title === null : !task) : false
+  const { assigneeText, due } = taskMetadata(task, memberNamesById)
+  const interactive = Boolean(onOpenTask) && !deleted
+  const surfaceClass =
+    surface === 'inset'
+      ? `bg-surface ${interactive ? 'hover:border-surface-supporting hover:bg-nav-active/60' : ''}`
+      : `bg-white shadow-[0_1px_2px_rgba(38,54,41,0.04)] ${interactive ? 'hover:border-surface-supporting' : ''}`
+
   if (deleted) {
     return (
-      <span className={referenceBox}>
-        <span className="text-xs text-muted">Task</span>
-        <span className="text-[13px] text-muted italic">Deleted task</span>
-      </span>
+      <div className={`${taskCardClass} ${surfaceClass}`}>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">Task</span>
+        </div>
+        <p className="mt-2 text-sm font-medium text-muted italic">Deleted task</p>
+      </div>
     )
   }
+
+  const content = (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium tracking-[0.04em] text-muted uppercase">Task</span>
+        <span className="flex flex-wrap items-center gap-1.5">
+          {task?.isBlocked && <BlockedPill />}
+          {task?.status && <StatusPill status={task.status} />}
+        </span>
+      </div>
+      <div className="mt-2 flex items-start justify-between gap-2">
+        <p className="min-w-0 text-[15px] leading-snug font-semibold text-heading [overflow-wrap:anywhere]">{title ?? 'Task'}</p>
+        {interactive && !(assigneeText || due) && (
+          <span className="mt-0.5 shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-heading">
+            <ChevronIcon size={14} />
+          </span>
+        )}
+      </div>
+      {(assigneeText || due) && (
+        <div className="mt-1.5 flex items-center justify-between gap-2">
+          <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+            {assigneeText && <span>Assigned to {assigneeText}</span>}
+            {assigneeText && due && <span aria-hidden="true">•</span>}
+            {due && <span className={due.overdue ? 'font-medium text-blocked' : undefined}>{due.text}</span>}
+          </p>
+          {interactive && (
+            <span className="shrink-0 text-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-heading">
+              <ChevronIcon size={14} />
+            </span>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  if (!onOpenTask) {
+    return <div className={`${taskCardClass} ${surfaceClass}`}>{content}</div>
+  }
+
   return (
     <button
       type="button"
       onClick={() => onOpenTask(taskId)}
       aria-label={`Open task ${title ?? ''}${task?.isBlocked ? ', blocked' : ''}`.trim()}
-      className={`${referenceBox} text-left hover:border-input`}
+      className={`${taskCardClass} ${surfaceClass} cursor-pointer transition-colors duration-150`}
     >
-      <span className="shrink-0 text-xs text-muted">Task</span>
-      <span className="min-w-0 text-[13px] text-action underline underline-offset-2">{title ?? 'Task'}</span>
-      {task?.isBlocked && <span className="shrink-0 text-xs text-priority-high-text">· Blocked</span>}
+      {content}
     </button>
   )
 }
 
 // A project member named with @. A mention of the reader stands out more.
-function MemberMention({ username, isMe }) {
+function MemberMention({ username, isMe, inverted = false }) {
+  const tone = inverted
+    ? 'bg-white/20 text-white'
+    : isMe
+      ? 'bg-priority-medium-bg text-action'
+      : 'bg-nav-active text-action'
   return (
-    <span
-      className={`rounded px-0.5 font-semibold text-action ${isMe ? 'bg-priority-medium-bg' : 'bg-nav-active'}`}
-      title={isMe ? 'Mentions you' : undefined}
-    >
+    <span className={`rounded px-0.5 font-semibold ${tone}`} title={isMe ? 'Mentions you' : undefined}>
       @{username}
     </span>
   )
 }
 
-function MessageText({ message, tasksById, usernames, myUsername, onOpenTask }) {
-  return splitMentions(splitMessage(message.text), usernames).map((part, index) => {
+// Extracts referenced task IDs for the card block above the message, and trims leading task tokens
+// so attached messages read cleanly underneath the task card.
+function parseMessage(text) {
+  const parts = splitMessage(text)
+  const taskIds = []
+  const seen = new Set()
+  for (const part of parts) {
+    if (part.type === 'task' && !seen.has(part.taskId)) {
+      seen.add(part.taskId)
+      taskIds.push(part.taskId)
+    }
+  }
+  let start = 0
+  while (start < parts.length) {
+    const part = parts[start]
+    if (part.type === 'task') {
+      start += 1
+    } else if (part.type === 'text' && !part.text.trim()) {
+      start += 1
+    } else {
+      break
+    }
+  }
+  const bodyParts = parts.slice(start).map((part, index) =>
+    index === 0 && part.type === 'text' ? { ...part, text: part.text.replace(/^\s+/, '') } : part,
+  )
+  const hasBody = bodyParts.some((part) => part.type !== 'text' || part.text.trim().length > 0)
+  return { taskIds, bodyParts: hasBody ? bodyParts : [] }
+}
+
+function MessageBody({ parts, message, tasksById, usernames, myUsername, inverted = false }) {
+  return splitMentions(parts, usernames).map((part, index) => {
     if (part.type === 'text') return part.text
-    if (part.type === 'member') return <MemberMention key={index} username={part.username} isMe={part.username === myUsername} />
-    return <TaskChip key={index} taskId={part.taskId} message={message} tasksById={tasksById} onOpenTask={onOpenTask} />
+    if (part.type === 'member') {
+      return <MemberMention key={index} username={part.username} isMe={part.username === myUsername} inverted={inverted} />
+    }
+    const reference = message.references?.find((item) => item.taskId === part.taskId)
+    const task = tasksById?.get(part.taskId)
+    const title = reference ? reference.title : task?.title
+    const deleted = reference ? reference.title === null : tasksById ? !task : false
+    return (
+      <span key={index} className={deleted ? 'italic text-muted' : inverted ? 'font-semibold text-white' : 'font-medium text-heading'}>
+        {deleted ? 'Deleted task' : (title ?? 'Task')}
+      </span>
+    )
   })
 }
 
-function ChatMessage({ message, mine, tasksById, usernames, myUsername, onOpenTask }) {
+function ChatMessage({ message, mine, tasksById, memberNamesById, usernames, myUsername, onOpenTask }) {
+  const { taskIds, bodyParts } = parseMessage(message.text)
+
   return (
-    <li className="flex items-start gap-2.5">
-      <Avatar username={message.authorUsername} size="sm" />
-      <div className="min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-          <span className="font-semibold text-heading">
-            {message.authorUsername}
-            {mine && <span className="font-normal text-muted"> (you)</span>}
-          </span>
-          <time dateTime={message.createdAt} title={fullFormat.format(new Date(message.createdAt))} className="text-xs text-muted">
-            {messageTime(message.createdAt)}
-          </time>
-        </p>
-        <p className="mt-0.5 text-sm whitespace-pre-wrap text-body [overflow-wrap:anywhere]">
-          <MessageText message={message} tasksById={tasksById} usernames={usernames} myUsername={myUsername} onOpenTask={onOpenTask} />
-        </p>
-      </div>
+    <li className={`flex flex-col gap-1.5 ${mine ? 'items-end' : 'items-start'}`}>
+      <p className={`flex flex-wrap items-baseline gap-x-2 px-1 text-xs ${mine ? 'justify-end' : ''}`}>
+        <span className="font-semibold text-heading">
+          {message.authorUsername}
+          {mine && <span className="font-normal text-muted"> (you)</span>}
+        </span>
+        <time dateTime={message.createdAt} title={fullFormat.format(new Date(message.createdAt))} className="text-muted">
+          {messageTime(message.createdAt)}
+        </time>
+      </p>
+      {taskIds.length > 0 ? (
+        <div
+          className={`flex w-full flex-col gap-2.5 rounded-[18px] border p-2.5 shadow-[0_1px_2px_rgba(38,54,41,0.04)] ${
+            mine ? 'border-action/20 bg-nav-active' : 'border-line bg-white'
+          }`}
+        >
+          {taskIds.map((taskId) => (
+            <TaskReferenceCard
+              key={taskId}
+              taskId={taskId}
+              message={message}
+              task={tasksById?.get(taskId)}
+              memberNamesById={memberNamesById}
+              onOpenTask={onOpenTask}
+              surface={mine ? 'white' : 'inset'}
+            />
+          ))}
+          {bodyParts.length > 0 && (
+            <p className="px-1 text-sm leading-relaxed whitespace-pre-wrap text-body [overflow-wrap:anywhere]">
+              <MessageBody
+                parts={bodyParts}
+                message={message}
+                tasksById={tasksById}
+                usernames={usernames}
+                myUsername={myUsername}
+              />
+            </p>
+          )}
+        </div>
+      ) : (
+        <div
+          className={`max-w-[90%] rounded-[18px] px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere] ${
+            mine
+              ? 'bg-action text-white'
+              : 'border border-line bg-white text-body shadow-[0_1px_2px_rgba(38,54,41,0.04)]'
+          }`}
+        >
+          <p>
+            <MessageBody
+              parts={bodyParts}
+              message={message}
+              tasksById={tasksById}
+              usernames={usernames}
+              myUsername={myUsername}
+              inverted={mine}
+            />
+          </p>
+        </div>
+      )}
     </li>
   )
 }
 
 // Enter sends, Shift+Enter starts a new line (US-24). Typing # lists the project's tasks by
-// title; picking one puts "#Title" in the box, which is sent as a task link (US-25).
+// title; picking one attaches it above the input, and it is sent as a task link (US-25).
 // Typing @ lists the other members; picking one puts "@username" in the box.
-function Composer({ projectId, tasks, members, myUsername, inputRef, onSent, draftTask, onDraftUsed }) {
+function Composer({ projectId, tasks, tasksById, members, memberNamesById, myUsername, inputRef, onSent, draftTask, onDraftUsed }) {
   const send = useSendMessage(projectId)
   const [text, setText] = useState('')
   const [emptyError, setEmptyError] = useState(false)
-  const [references, setReferences] = useState([])
+  const [referencedTask, setReferencedTask] = useState(null)
   const [mention, setMention] = useState(null)
   const [activeIndex, setActiveIndex] = useState(0)
   const caretAfterPick = useRef(null)
@@ -139,19 +284,14 @@ function Composer({ projectId, tasks, members, myUsername, inputRef, onSent, dra
     caretAfterPick.current = null
   }, [text, inputRef])
 
-  // A task sent from task details ("Reference in chat") is added at the end of the message box.
+  // A task sent from task details ("Reference in chat") is attached above the message box.
   const handledDraft = useRef(null)
   useEffect(() => {
     // Each draft is added once, also when React runs the effect twice in development.
     if (!draftTask || handledDraft.current === draftTask) return
     handledDraft.current = draftTask
-    const label = draftTask.title
-    setText((current) => {
-      const next = `${current}${current && !current.endsWith(' ') ? ' ' : ''}#${label} `
-      caretAfterPick.current = next.length
-      return next
-    })
-    setReferences((current) => [...current.filter((item) => item.label !== label), { label, taskId: draftTask.taskId }])
+    setReferencedTask({ taskId: draftTask.taskId, title: draftTask.title })
+    setEmptyError(false)
     setMention(null)
     inputRef.current?.focus()
     onDraftUsed?.()
@@ -159,8 +299,6 @@ function Composer({ projectId, tasks, members, myUsername, inputRef, onSent, dra
 
   function updateMention(value, caret) {
     let next = mentionAt(value, caret)
-    // Right after a pick the caret follows "#Title ", which is not a new search.
-    if (next && references.some((item) => next.query.startsWith(item.label))) next = null
     if (next) next = { ...next, kind: 'task' }
     else {
       const member = memberMentionAt(value, caret)
@@ -174,31 +312,44 @@ function Composer({ projectId, tasks, members, myUsername, inputRef, onSent, dra
     const label = suggestion.label
     const before = text.slice(0, mention.start)
     const after = text.slice(inputRef.current?.selectionStart ?? text.length)
-    const inserted = mention.kind === 'member' ? `@${label} ` : `#${label} `
-    setText(before + inserted + after)
-    if (mention.kind === 'task') {
-      setReferences((current) => [...current.filter((item) => item.label !== label), { label, taskId: suggestion.id }])
+    if (mention.kind === 'member') {
+      const inserted = `@${label} `
+      setText(before + inserted + after)
+      caretAfterPick.current = before.length + inserted.length
+    } else {
+      const nextText = before.endsWith(' ') && after.startsWith(' ') ? before + after.slice(1) : before + after
+      setText(nextText)
+      setReferencedTask({ taskId: suggestion.id, title: label })
+      setEmptyError(false)
+      caretAfterPick.current = before.length
     }
-    caretAfterPick.current = before.length + inserted.length
     setMention(null)
     inputRef.current?.focus()
   }
 
   const serverError = send.isError ? (fieldError(send.error, 'text') ?? errorMessage(send.error)) : null
   const error = emptyError ? 'Write a message first.' : serverError
+  const tokenPrefix = referencedTask ? `${taskToken(referencedTask.taskId)} ` : ''
+  const maxLength = MAX_MESSAGE_LENGTH - tokenPrefix.length
 
   function submit(event) {
     event?.preventDefault()
     if (send.isPending) return
-    if (!text.trim()) {
+    const trimmed = text.trim()
+    if (!trimmed && !referencedTask) {
       setEmptyError(true)
       inputRef.current?.focus()
       return
     }
-    send.mutate(encodeReferences(text, references), {
+    const payload = referencedTask
+      ? trimmed
+        ? `${taskToken(referencedTask.taskId)} ${trimmed}`
+        : taskToken(referencedTask.taskId)
+      : trimmed
+    send.mutate(payload, {
       onSuccess: () => {
         setText('')
-        setReferences([])
+        setReferencedTask(null)
         setMention(null)
         onSent()
       },
@@ -206,92 +357,127 @@ function Composer({ projectId, tasks, members, myUsername, inputRef, onSent, dra
   }
 
   return (
-    <form onSubmit={submit} noValidate className="border-t border-line bg-white p-3 sm:p-4">
-      <label htmlFor={inputId} className="sr-only">
-        Message
-      </label>
-      <div className="relative flex items-end gap-2">
-        {listOpen && (
-          <ul
-            id={listId}
-            role="listbox"
-            aria-label={mention.kind === 'member' ? 'Members to mention' : 'Tasks to mention'}
-            className="absolute right-0 bottom-full left-0 z-10 mb-2 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_12px_24px_rgba(38,54,41,0.16)]"
-          >
-            {suggestions.map((suggestion, index) => (
-              <li
-                key={suggestion.id}
-                id={`${listId}-${suggestion.id}`}
-                role="option"
-                aria-selected={index === activeIndex}
-                // mousedown, not click, so the message box keeps focus and its caret.
-                onMouseDown={(event) => {
-                  event.preventDefault()
-                  pick(suggestion)
-                }}
-                onMouseEnter={() => setActiveIndex(index)}
-                className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm text-body ${index === activeIndex ? 'bg-nav-active' : ''}`}
-              >
-                {suggestion.member && <Avatar username={suggestion.label} size="sm" />}
-                <span className="truncate">{suggestion.label}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <textarea
-          ref={inputRef}
-          id={inputId}
-          rows={1}
-          value={text}
-          maxLength={MAX_MESSAGE_LENGTH}
-          placeholder="Message, # for a task, @ for a member"
-          aria-invalid={Boolean(error)}
-          aria-describedby={error ? errorId : undefined}
-          aria-controls={listOpen ? listId : undefined}
-          aria-activedescendant={listOpen ? `${listId}-${suggestions[activeIndex]?.id}` : undefined}
-          onChange={(event) => {
-            setText(event.target.value)
-            updateMention(event.target.value, event.target.selectionStart)
-            if (emptyError) setEmptyError(false)
-            if (send.isError) send.reset()
-          }}
-          onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
-          onBlur={() => setMention(null)}
-          onKeyDown={(event) => {
-            if (listOpen) {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                event.preventDefault()
-                const step = event.key === 'ArrowDown' ? 1 : -1
-                setActiveIndex((index) => (index + step + suggestions.length) % suggestions.length)
-                return
-              }
-              if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault()
-                pick(suggestions[activeIndex])
-                return
-              }
-              if (event.key === 'Escape') {
-                // Closes the list only; a second Esc closes the chat.
-                event.stopPropagation()
-                setMention(null)
-                return
-              }
-            }
-            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
-          }}
-          className="max-h-32 min-h-11 w-full resize-none rounded-lg border border-input bg-white px-3 py-2.5 text-base sm:text-sm text-body placeholder:text-muted aria-[invalid=true]:border-2 aria-[invalid=true]:border-blocked"
-        />
-        <Button type="submit" size="icon" loading={send.isPending} aria-label="Send message">
-          {!send.isPending && <SendIcon />}
-        </Button>
-      </div>
-      {error && (
-        <div className="mt-2">
-          <FieldError id={errorId} role="alert">
-            {error}
-          </FieldError>
+    <form onSubmit={submit} noValidate className="border-t border-line bg-white">
+      {referencedTask && (
+        <div className="border-b border-line bg-surface px-3 pt-2.5 pb-3 sm:px-4" aria-label="Referenced task">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold tracking-[0.04em] text-muted uppercase">Referencing task</span>
+            <button
+              type="button"
+              onClick={() => {
+                setReferencedTask(null)
+                inputRef.current?.focus()
+              }}
+              className="inline-flex min-h-11 items-center rounded px-1.5 text-xs font-medium text-blocked hover:underline sm:min-h-0 sm:py-0.5"
+            >
+              Remove
+            </button>
+          </div>
+          <TaskReferenceCard
+            taskId={referencedTask.taskId}
+            fallbackTitle={referencedTask.title}
+            task={tasksById?.get(referencedTask.taskId)}
+            memberNamesById={memberNamesById}
+          />
         </div>
       )}
+      <div className="p-3 sm:p-4">
+        <label htmlFor={inputId} className="sr-only">
+          Message
+        </label>
+        <div
+          className={`relative flex items-end gap-2 rounded-2xl border bg-white py-1.5 pr-1.5 pl-3 transition-shadow ${
+            error
+              ? 'border-2 border-blocked focus-within:ring-2 focus-within:ring-blocked/20'
+              : 'border-input focus-within:border-action focus-within:ring-2 focus-within:ring-action/25'
+          }`}
+        >
+          {listOpen && (
+            <ul
+              id={listId}
+              role="listbox"
+              aria-label={mention.kind === 'member' ? 'Members to mention' : 'Tasks to mention'}
+              className="absolute right-0 bottom-full left-0 z-10 mb-2 max-h-64 overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_12px_24px_rgba(38,54,41,0.16)]"
+            >
+              {suggestions.map((suggestion, index) => (
+                <li
+                  key={suggestion.id}
+                  id={`${listId}-${suggestion.id}`}
+                  role="option"
+                  aria-selected={index === activeIndex}
+                  // mousedown, not click, so the message box keeps focus and its caret.
+                  onMouseDown={(event) => {
+                    event.preventDefault()
+                    pick(suggestion)
+                  }}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-sm text-body ${index === activeIndex ? 'bg-nav-active' : ''}`}
+                >
+                  {suggestion.member && <Avatar username={suggestion.label} size="sm" />}
+                  {suggestion.task && <StatusIcon status={suggestion.task.status} />}
+                  <span className="min-w-0 flex-1 truncate">{suggestion.label}</span>
+                  {suggestion.task && (
+                    <span className="shrink-0 text-xs text-muted">{statusLabel(suggestion.task.status)}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          <textarea
+            ref={inputRef}
+            id={inputId}
+            rows={1}
+            value={text}
+            maxLength={maxLength}
+            placeholder={referencedTask ? 'Add a message about this task...' : 'Message, # for a task, @ for a member'}
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? errorId : undefined}
+            aria-controls={listOpen ? listId : undefined}
+            aria-activedescendant={listOpen ? `${listId}-${suggestions[activeIndex]?.id}` : undefined}
+            onChange={(event) => {
+              setText(event.target.value)
+              updateMention(event.target.value, event.target.selectionStart)
+              if (emptyError) setEmptyError(false)
+              if (send.isError) send.reset()
+            }}
+            onSelect={(event) => updateMention(event.currentTarget.value, event.currentTarget.selectionStart)}
+            onBlur={() => setMention(null)}
+            onKeyDown={(event) => {
+              if (listOpen) {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  const step = event.key === 'ArrowDown' ? 1 : -1
+                  setActiveIndex((index) => (index + step + suggestions.length) % suggestions.length)
+                  return
+                }
+                if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  pick(suggestions[activeIndex])
+                  return
+                }
+                if (event.key === 'Escape') {
+                  // Closes the list only; a second Esc closes the chat.
+                  event.stopPropagation()
+                  setMention(null)
+                  return
+                }
+              }
+              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) submit(event)
+            }}
+            className="max-h-32 min-h-9 w-full resize-none bg-transparent py-2 text-base text-body placeholder:text-muted focus-visible:outline-none sm:text-sm"
+          />
+          <Button type="submit" size="icon" loading={send.isPending} aria-label="Send message" className="rounded-xl sm:size-9">
+            {!send.isPending && <SendIcon />}
+          </Button>
+        </div>
+        {error && (
+          <div className="mt-2">
+            <FieldError id={errorId} role="alert">
+              {error}
+            </FieldError>
+          </div>
+        )}
+      </div>
     </form>
   )
 }
@@ -308,6 +494,10 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
   const members = useMembers(project.id)
   const usernames = useMemo(
     () => (members.data ? new Set(members.data.members.map((member) => member.username.toLowerCase())) : null),
+    [members.data],
+  )
+  const memberNamesById = useMemo(
+    () => (members.data ? new Map(members.data.members.map((member) => [member.userId, member.username])) : null),
     [members.data],
   )
   const myUsername = me.data?.username
@@ -406,6 +596,7 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
                   message={message}
                   mine={message.authorId === me.data?.id}
                   tasksById={tasksById}
+                  memberNamesById={memberNamesById}
                   usernames={usernames}
                   myUsername={myUsername}
                   onOpenTask={onOpenTask}
@@ -426,7 +617,9 @@ export default function ChatPanel({ project, open, onClose, onOpenTask, draftTas
       <Composer
         projectId={project.id}
         tasks={tasks.data}
+        tasksById={tasksById}
         members={members.data?.members}
+        memberNamesById={memberNamesById}
         myUsername={myUsername}
         inputRef={inputRef}
         draftTask={draftTask}
