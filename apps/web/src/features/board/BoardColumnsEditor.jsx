@@ -343,17 +343,50 @@ function LockedNote({ children }) {
   return <p className="text-xs leading-4 text-muted">{children}</p>
 }
 
+function NameError({ id, message }) {
+  if (!message) return null
+  return (
+    <p id={id} role="alert" className="px-2 pt-1 text-xs leading-4 text-blocked">
+      {message}
+    </p>
+  )
+}
+
 // The full column list: rename, colour, reorder with buttons or drag, add and delete.
 export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlog, counts, onSave, onRequestDelete }) {
   const [columns, setColumns] = useState(savedColumns)
   const [backlogName, setBacklogName] = useState(backlog.label)
   const [announce, setAnnounce] = useState('')
+  // Name errors show only after a save attempt, then update as the owner types.
+  const [tried, setTried] = useState(false)
   useEffect(() => {
     if (open) {
       setColumns(savedColumns)
       setBacklogName(backlog.label)
+      setTried(false)
     }
   }, [open, savedColumns, backlog.label])
+  // Names are 1 to 20 characters after trimming, and no two columns (Backlog included) share one, ignoring case.
+  const named = [...columns, { value: 'BACKLOG', label: backlogName }]
+  function problemFor(value, label) {
+    const name = label.trim().toLowerCase()
+    if (!name) return 'Enter a name.'
+    if (named.some((item) => item.value !== value && item.label.trim().toLowerCase() === name)) return 'A column already has this name.'
+    return ''
+  }
+  const errorFor = (value, label) => (tried ? problemFor(value, label) : '')
+  function save() {
+    setTried(true)
+    const invalid = named.find((item) => problemFor(item.value, item.label))
+    if (invalid) {
+      document.getElementById(`col-${invalid.value}`)?.focus()
+      return
+    }
+    onSave(
+      columns.map((column) => ({ ...column, label: column.label.trim() })),
+      backlogName.trim(),
+    )
+  }
   const movable = columns.filter((column) => column.value !== 'DONE')
   const done = columns.find((column) => column.value === 'DONE')
 
@@ -374,9 +407,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
   }
   function add() {
     setColumns((list) => {
-      const used = new Set(list.map((column) => column.colour))
-      const colour = COLUMN_COLOURS.find((item) => !used.has(item.value))?.value ?? 'slate'
-      const column = { value: `c-${Date.now()}`, label: 'New column', colour, builtIn: false, fresh: true }
+      const column = { value: `c-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(list) }
       return [...list.slice(0, -1), column, list.at(-1)]
     })
   }
@@ -443,8 +474,13 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                     value={column.label}
                     maxLength={NAME_LIMIT}
                     onChange={(event) => update(column.value, { label: event.target.value })}
-                    className="h-10 w-full min-w-0 rounded-lg border border-transparent bg-transparent px-2 text-base text-body hover:border-line focus:border-input focus:bg-white sm:h-9 sm:text-sm"
+                    aria-invalid={Boolean(errorFor(column.value, column.label))}
+                    aria-describedby={errorFor(column.value, column.label) ? `col-${column.value}-error` : undefined}
+                    className={`h-10 w-full min-w-0 rounded-lg border px-2 text-base text-body focus:bg-white sm:h-9 sm:text-sm ${
+                      errorFor(column.value, column.label) ? 'border-blocked bg-white' : 'border-transparent bg-transparent hover:border-line focus:border-input'
+                    }`}
                   />
+                  <NameError id={`col-${column.value}-error`} message={errorFor(column.value, column.label)} />
                   <span className="px-2 text-xs leading-4 text-muted sm:hidden">
                     {count} {count === 1 ? 'task' : 'tasks'}
                   </span>
@@ -484,8 +520,13 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                   value={done.label}
                   maxLength={NAME_LIMIT}
                   onChange={(event) => update('DONE', { label: event.target.value })}
-                  className="h-10 w-full rounded-lg border border-transparent bg-transparent px-2 text-base text-body hover:border-line focus:border-input focus:bg-white sm:h-9 sm:text-sm"
+                  aria-invalid={Boolean(errorFor('DONE', done.label))}
+                  aria-describedby={errorFor('DONE', done.label) ? 'col-DONE-error' : undefined}
+                  className={`h-10 w-full rounded-lg border px-2 text-base text-body focus:bg-white sm:h-9 sm:text-sm ${
+                    errorFor('DONE', done.label) ? 'border-blocked bg-white' : 'border-transparent bg-transparent hover:border-line focus:border-input'
+                  }`}
                 />
+                <NameError id="col-DONE-error" message={errorFor('DONE', done.label)} />
                 <span className="px-2">
                   <LockedNote>Always last. Tasks here count as finished in progress and reports.</LockedNote>
                 </span>
@@ -523,8 +564,11 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
               value={backlogName}
               maxLength={NAME_LIMIT}
               onChange={(event) => setBacklogName(event.target.value)}
-              className="h-10 w-full rounded-lg border border-line bg-white px-2 text-base text-body sm:h-9 sm:text-sm"
+              aria-invalid={Boolean(errorFor('BACKLOG', backlogName))}
+              aria-describedby={errorFor('BACKLOG', backlogName) ? 'col-BACKLOG-error' : undefined}
+              className={`h-10 w-full rounded-lg border bg-white px-2 text-base text-body sm:h-9 sm:text-sm ${errorFor('BACKLOG', backlogName) ? 'border-blocked' : 'border-line'}`}
             />
+            <NameError id="col-BACKLOG-error" message={errorFor('BACKLOG', backlogName)} />
           </div>
         </div>
 
@@ -536,7 +580,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
           <Button variant="secondary" onClick={onClose} fullOnPhone>
             Cancel
           </Button>
-          <Button onClick={() => onSave(columns, backlogName)} fullOnPhone>
+          <Button onClick={save} fullOnPhone>
             Save columns
           </Button>
         </div>

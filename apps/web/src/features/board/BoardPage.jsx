@@ -15,7 +15,7 @@ import ChatPanel from '../chat/ChatPanel.jsx'
 import InviteDialog from '../members/InviteDialog.jsx'
 import BoardColumns from './BoardColumns.jsx'
 import { ChevronIcon } from '../../components/icons.jsx'
-import { autoLook, PencilIcon, DeleteColumnDialog, PhoneRenameDialog, TrashIcon } from './BoardColumnsEditor.jsx'
+import { autoLook, ColumnsIcon, PencilIcon, DeleteColumnDialog, EditColumnsDialog, PhoneRenameDialog, TrashIcon } from './BoardColumnsEditor.jsx'
 import { ACTIVE_STATUSES } from '../../lib/domain.js'
 
 // Design prototype: the sample board with one added column, "Testing".
@@ -371,6 +371,14 @@ export default function BoardPage() {
         {tasks.data && members.data && (
           <div className="flex flex-col gap-5">
             <FilterBar
+              trailing={
+                canEditColumns && (
+                  <Button variant="secondary" onClick={() => setEditingColumns(true)} className="gap-1.5">
+                    <ColumnsIcon />
+                    Edit columns
+                  </Button>
+                )
+              }
               members={members.data.members}
               currentUserId={me.data?.id}
               filters={filters}
@@ -413,6 +421,29 @@ export default function BoardPage() {
         )}
       </div>
 
+      {/* US-20: the owner renames, reorders, adds and deletes columns in one list, then saves them together. */}
+      {canEditColumns && (
+        <EditColumnsDialog
+          open={editingColumns}
+          onClose={() => setEditingColumns(false)}
+          columns={columns}
+          backlog={{ label: backlogLabel }}
+          counts={counts}
+          onRequestDelete={(column) => {
+            const taskCount = counts[column.value] ?? 0
+            setColumnError({
+              title: `${column.label} still has ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}`,
+              body: `Move ${taskCount === 1 ? 'it' : 'them'} to another column first, then delete ${column.label}.`,
+            })
+          }}
+          onSave={(next, backlogName) => {
+            setColumns(next.map(({ fresh: _fresh, ...column }) => column))
+            setBacklogLabel(backlogName)
+            setEditingColumns(false)
+            toast('Board columns saved.')
+          }}
+        />
+      )}
       <Dialog
         open={Boolean(columnError)}
         onClose={() => setColumnError(null)}
