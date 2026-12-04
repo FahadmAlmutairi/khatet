@@ -31,9 +31,11 @@ function serializeNotification(notification) {
     actorId: notification.actorId,
     invitationId: notification.invitationId,
     taskId: notification.taskId,
+    // US-32: the automatic report a REPORT_READY notification points to.
+    reportId: notification.reportId,
     read: notification.read,
     createdAt: notification.createdAt,
-    // The actor is null if their account was deleted.
+    // The actor is null if their account was deleted, and for REPORT_READY (the schedule).
     actorUsername: notification.actor?.username ?? 'unknown',
     projectName: notification.project.name,
     taskTitle: notification.task?.title ?? null,
