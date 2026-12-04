@@ -22,7 +22,7 @@ export const useRealAuth = Boolean(apiUrl && supabaseUrl && supabaseKey) && env.
 //   (docs/api-contract.md, Phases and timeline). Replaced by board columns on 1 Dec 2026; the Timeline no longer uses it.
 // reportSchedule (US-32, Sprint 4, Salman): GET and PATCH /api/projects/:projectId/report-schedule,
 //   `trigger` on reports and REPORT_READY notifications (docs/api-contract.md, Automatic reports).
-//   Until it ships, the Reports page hides the Automatic reports control.
+//   On since the backend was merged (PR #41, 4 Dec 2026). Set to false to hide the control.
 // timeline (US-29, Sprint 4): the Timeline page, its sidebar link and the Overview's Timeline card.
 //   Shown again on the live site after the Sprint 3 presentation (30 Nov 2026). Set to false to hide it.
 // imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. On since the
@@ -34,7 +34,7 @@ export const apiReady = {
   aiReport: true,
   phases: false,
   timeline: true,
-  reportSchedule: false,
+  reportSchedule: true,
   imports: true,
 }
 
