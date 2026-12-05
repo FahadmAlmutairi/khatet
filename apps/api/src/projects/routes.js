@@ -8,6 +8,7 @@ import { recordActivity } from '../activity/record.js'
 import { archived, findMembership, findOwnerMembership } from './access.js'
 import { serializeArchivedProject } from './archived.js'
 import { removeFromProjectRoom } from '../realtime/socket.js'
+import { checkName, loadColumns } from '../columns/board.js'
 
 const TASK_STATUSES = ['BACKLOG', 'TODO', 'IN_PROGRESS', 'READY_FOR_REVIEW', 'DONE']
 
@@ -20,6 +21,8 @@ function serializeProject(project, membership) {
     id: project.id,
     name: project.name,
     description: project.description,
+    // US-20: the name of the Backlog panel under the board.
+    backlogName: project.backlogName,
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
     role: membership.role,
@@ -160,7 +163,9 @@ projectsRouter.patch('/:projectId', async (req, res) => {
     throw invalid(fieldErrors)
   }
 
-  if (!Object.keys(data).length) {
+  // US-20: Backlog's name follows the column name rules, so it is checked with the columns below.
+  const renamesBacklog = Object.hasOwn(req.body ?? {}, 'backlogName')
+  if (!Object.keys(data).length && !renamesBacklog) {
     throw invalid([
       {
         field: 'name',
@@ -171,10 +176,17 @@ projectsRouter.patch('/:projectId', async (req, res) => {
 
   const before = membership.project
   const project = await prisma.$transaction(async (tx) => {
+    if (renamesBacklog) {
+      // Locked like a column change, so a column cannot take the same name at the same moment.
+      await tx.$queryRaw`SELECT 1 FROM "projects" WHERE "id" = ${before.id}::uuid FOR UPDATE`
+      const columns = await loadColumns(tx, before.id)
+      data.backlogName = checkName(req.body.backlogName, { columns, backlogName: '', exceptId: 'BACKLOG', field: 'backlogName' })
+    }
     const saved = await tx.project.update({ where: { id: before.id }, data })
     const changes = []
     if (saved.name !== before.name) changes.push({ field: 'name', from: before.name, to: saved.name })
     if (saved.description !== before.description) changes.push({ field: 'description' })
+    if (saved.backlogName !== before.backlogName) changes.push({ field: 'backlogName', from: before.backlogName, to: saved.backlogName })
     if (changes.length) {
       await recordActivity(tx, { projectId: saved.id, actor: req.user, type: 'PROJECT_UPDATED', details: { changes } })
     }

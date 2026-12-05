@@ -28,7 +28,17 @@ export const ACTIVITY_KINDS = {
     'MEMBER_REMOVED',
     'MEMBER_LEFT',
   ],
-  project: ['PROJECT_CREATED', 'PROJECT_UPDATED', 'PROJECT_ARCHIVED', 'PROJECT_RESTORED'],
+  // US-20: column changes belong to the project, not to one task.
+  project: [
+    'PROJECT_CREATED',
+    'PROJECT_UPDATED',
+    'PROJECT_ARCHIVED',
+    'PROJECT_RESTORED',
+    'COLUMN_ADDED',
+    'COLUMN_UPDATED',
+    'COLUMN_MOVED',
+    'COLUMN_DELETED',
+  ],
 }
 
 function serializeEvent(event) {

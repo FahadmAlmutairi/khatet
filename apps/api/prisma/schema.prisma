@@ -7,6 +7,7 @@
 // Sprint 3: archived projects. Archiving keeps the project log for every member, each of
 // whom can delete it for themselves; the project is removed once all of them have. The
 // owner can restore it until then.
+// Sprint 4: board columns (US-20). The owner renames, reorders, adds and deletes columns.
 // Change it only through a migration: npm run db:migrate -- --name what_changed
 
 generator client {
@@ -71,6 +72,19 @@ enum ActivityType {
   MEMBER_ACCESS_CHANGED
   MEMBER_REMOVED
   MEMBER_LEFT
+  COLUMN_ADDED
+  COLUMN_UPDATED
+  COLUMN_MOVED
+  COLUMN_DELETED
+}
+
+// The four built-in board columns, and CUSTOM for a column the owner added (US-20).
+enum ColumnKind {
+  TODO
+  IN_PROGRESS
+  READY_FOR_REVIEW
+  DONE
+  CUSTOM
 }
 
 // A Khatet account, linked to one Supabase Auth user.
@@ -114,6 +128,8 @@ model Project {
   archivedById   String?   @map("archived_by_id") @db.Uuid
   // Name, description, owner, members and task counts at the moment of archiving.
   archiveSummary Json?     @map("archive_summary")
+  // US-20: the Backlog panel under the board can be renamed. 1 to 20 characters.
+  backlogName    String    @default("Backlog") @map("backlog_name")
 
   createdBy      User            @relation("ProjectCreator", fields: [createdById], references: [id])
   archivedBy     User?           @relation("ProjectArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
@@ -124,6 +140,7 @@ model Project {
   chatMessages   ChatMessage[]
   activityEvents ActivityEvent[]
   aiReports      AiReport[]
+  boardColumns   BoardColumn[]
 
   @@map("projects")
 }
@@ -192,7 +209,9 @@ model Notification {
 // A unit of work on the board (US-13 to US-18, US-21).
 // Rules the API enforces: a task has at least one assignee, every assignee is a
 // project member, and isBlocked can be true only while status is IN_PROGRESS.
-// The link to a phase is added with phases in Sprint 3.
+// US-20: a task in a column the owner added has status IN_PROGRESS (so progress and
+// reports count it as in progress) and columnId pointing to that column. In every other
+// column columnId is null. isBlocked is allowed only in the built-in In Progress column.
 model Task {
   id            String        @id @default(uuid()) @db.Uuid
   projectId     String        @map("project_id") @db.Uuid
@@ -203,18 +222,22 @@ model Task {
   isBlocked     Boolean       @default(false) @map("is_blocked")
   blockedReason String?       @map("blocked_reason")
   dueDate       DateTime?     @map("due_date") @db.Date
-  // Whole-number order within each status column: 1, 2, 3, ... (decided 5 Oct 2026).
+  // Whole-number order within each column (status plus columnId): 1, 2, 3, ... (decided 5 Oct 2026).
   position      Int
+  columnId      String?       @map("column_id") @db.Uuid
   createdById   String        @map("created_by_id") @db.Uuid
   createdAt     DateTime      @default(now()) @map("created_at")
   updatedAt     DateTime      @updatedAt @map("updated_at")
 
   project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
   createdBy     User           @relation("TaskCreator", fields: [createdById], references: [id])
+  // NoAction: the API deletes only empty columns, and the database refuses anything else.
+  column        BoardColumn?   @relation(fields: [columnId], references: [id], onDelete: NoAction)
   assignees     TaskAssignee[]
   notifications Notification[]
 
   @@index([projectId, status, position])
+  @@index([columnId])
   @@index([projectId, dueDate])
   @@map("tasks")
 }
@@ -298,4 +321,31 @@ model AiReport {
 
   @@index([projectId, createdAt])
   @@map("ai_reports")
+}
+
+// One column on a project's board (US-20). Every project has the built-in To Do, In Progress,
+// Ready for Review and Done rows, created the first time its columns are read. To Do is always
+// first and Done always last; neither can be moved or deleted. In Progress and Ready for Review
+// can be renamed, moved and deleted like an added (CUSTOM) column. At most 5 columns; Backlog is
+// not one of them (its name is Project.backlogName). Only empty columns can be deleted.
+// A partial unique index in the migration allows one row of each built-in kind per project.
+model BoardColumn {
+  id        String     @id @default(uuid()) @db.Uuid
+  projectId String     @map("project_id") @db.Uuid
+  // 1 to 20 characters. No two columns in a project, or a column and Backlog, share a name (ignoring case).
+  name      String
+  kind      ColumnKind
+  // CUSTOM only: one of the 12 icons and 6 colours in src/columns/routes.js. Null for built-in columns.
+  icon      String?
+  colour    String?
+  // Left to right: 1, 2, 3, ...
+  position  Int
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@index([projectId, position])
+  @@map("board_columns")
 }

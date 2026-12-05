@@ -11,6 +11,7 @@ import { findOwnerMembership } from '../projects/access.js'
 import { notifyAssigned } from '../notifications/routes.js'
 import { parseCsv } from './csv.js'
 import { checkMapping, readRow, readTable, suggestMapping } from './importRows.js'
+import { loadColumns, missingStatuses } from '../columns/board.js'
 
 export const importsRouter = Router()
 
@@ -34,13 +35,20 @@ async function load(req) {
   const byUsername = new Map(
     members.filter(({ user }) => user.username).map(({ user }) => [user.username.toLowerCase(), user]),
   )
-  return { membership, table, members: byUsername }
+  // US-20: a status whose built-in column the owner deleted has nowhere to go on the board.
+  const missing = missingStatuses(await loadColumns(prisma, membership.projectId))
+  return { membership, table, members: byUsername, missing }
 }
 
-function checkedRows(req, table, members, mapping) {
+function checkedRows(req, { table, members, missing }, mapping) {
   const problem = checkMapping(mapping, table.columns)
   if (problem) throw invalid([{ field: 'mapping', message: problem }])
-  return table.rows.map((row) => readRow(row, mapping, { members, importer: req.user }))
+  return table.rows.map((row) => {
+    const checked = readRow(row, mapping, { members, importer: req.user })
+    const gone = missing.find((item) => item.kind === checked.values.status)
+    if (gone) checked.errors.push({ field: 'status', message: `This board has no ${gone.name} column.` })
+    return checked
+  })
 }
 
 function publicRow({ line, values, errors }) {
@@ -51,7 +59,8 @@ function publicRow({ line, values, errors }) {
 // Without `mapping`: the columns, a suggested field for each and a few sample rows, for the
 // matching step. With `mapping`: every row with its values and problems, for the preview.
 importsRouter.post('/projects/:projectId/imports/preview', signedIn, async (req, res) => {
-  const { table, members } = await load(req)
+  const loaded = await load(req)
+  const { table } = loaded
   const answer = {
     columns: table.columns,
     suggestedMapping: suggestMapping(table.columns),
@@ -60,7 +69,7 @@ importsRouter.post('/projects/:projectId/imports/preview', signedIn, async (req,
   }
   if (req.body?.mapping === undefined) return res.json(answer)
 
-  const rows = checkedRows(req, table, members, req.body.mapping)
+  const rows = checkedRows(req, loaded, req.body.mapping)
   const validCount = rows.filter((row) => row.errors.length === 0).length
   res.json({
     ...answer,
@@ -74,8 +83,9 @@ importsRouter.post('/projects/:projectId/imports/preview', signedIn, async (req,
 // Creates only the rows without problems, in file order at the end of their columns, in one
 // transaction. Each new task is logged and its assignees (except the owner) are notified.
 importsRouter.post('/projects/:projectId/imports/confirm', signedIn, async (req, res) => {
-  const { membership, table, members } = await load(req)
-  const rows = checkedRows(req, table, members, req.body?.mapping)
+  const loaded = await load(req)
+  const { membership } = loaded
+  const rows = checkedRows(req, loaded, req.body?.mapping)
   const valid = rows.filter((row) => row.errors.length === 0)
   if (valid.length === 0) {
     throw invalid([{ field: 'csv', message: 'No row is ready to import. Fix the problems in the file and upload it again.' }])
@@ -84,7 +94,8 @@ importsRouter.post('/projects/:projectId/imports/confirm', signedIn, async (req,
 
   const created = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT 1 FROM "projects" WHERE "id" = ${projectId}::uuid FOR UPDATE`
-    const last = await tx.task.groupBy({ by: ['status'], where: { projectId }, _max: { position: true } })
+    // Imported tasks never go into an added column (US-20), so only the built-in columns count.
+    const last = await tx.task.groupBy({ by: ['status'], where: { projectId, columnId: null }, _max: { position: true } })
     const next = Object.fromEntries(last.map((group) => [group.status, group._max.position ?? 0]))
 
     const tasks = []
