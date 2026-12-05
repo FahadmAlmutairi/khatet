@@ -6,6 +6,7 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { chatSocketEnabled, getChatSocket, joinProjectRoom } from './chatSocket.js'
 import { api } from './client.js'
 import { isDemoSession } from './demoSession.js'
+import { laneBody, laneFields, laneOf } from '../lib/domain.js'
 
 export const keys = {
   me: ['me'],
@@ -20,6 +21,7 @@ export const keys = {
   reports: (projectId) => ['reports', projectId],
   reportSchedule: (projectId) => ['reportSchedule', projectId],
   phases: (projectId) => ['phases', projectId],
+  columns: (projectId) => ['columns', projectId],
   activity: (projectId, filter = {}) => ['activity', projectId, filter],
   archivedProjects: ['archivedProjects'],
   archivedProject: (projectId) => ['archivedProject', projectId],
@@ -90,6 +92,27 @@ export function useUpdateProject(projectId) {
         projects?.map((item) => (item.id === project.id ? { ...item, ...project } : item)),
       )
     },
+  })
+}
+
+// ---------- Board columns (US-20) ----------
+
+// Every member reads the columns, left to right. Each change answers all of them.
+export function useColumns(projectId, { enabled = true } = {}) {
+  return useQuery({ queryKey: keys.columns(projectId), queryFn: () => api.getColumns(projectId), enabled })
+}
+
+// One hook for every column change, so the board's columns are replaced with the answer and
+// the project log loads again. `run` is a function of the api, for example
+// (api) => api.updateColumn(id, { name }). Errors are left to the caller to show.
+export function useChangeColumns(projectId) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (run) => run(api),
+    onSuccess: (columns) => {
+      if (Array.isArray(columns)) queryClient.setQueryData(keys.columns(projectId), columns)
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['activity', projectId] }),
   })
 }
 
@@ -314,7 +337,8 @@ export function useMoveTask(projectId) {
   const overlapped = useRef(false)
   return useMutation({
     mutationKey,
-    mutationFn: ({ taskId, status, position }) => api.moveTask(taskId, { status, position }),
+    // `status` is the target lane: a status, or an added column's ID (US-20).
+    mutationFn: ({ taskId, status, position }) => api.moveTask(taskId, { ...laneBody(status), position }),
     onMutate: async ({ taskId, status, position }) => {
       // Set the new order before awaiting, so a dropped card never flashes back to its old place.
       const previous = queryClient.getQueryData(tasksKey)
@@ -350,20 +374,19 @@ export function useMoveTask(projectId) {
   })
 }
 
-// Same rule as the server: whole-number positions, other cards shift.
-export function applyMove(tasks, taskId, status, position) {
+// Same rule as the server: whole-number positions, other cards shift. `lane` is a status or,
+// for a column the owner added, its ID (US-20); only the built-in In Progress keeps Blocked.
+export function applyMove(tasks, taskId, lane, position) {
   const moving = tasks.find((task) => task.id === taskId)
   if (!moving) return tasks
-  const updated = {
-    ...moving,
-    status,
-    ...(status === 'IN_PROGRESS' ? {} : { isBlocked: false, blockedReason: null }),
-  }
+  const fields = laneFields(lane)
+  const blockable = fields.status === 'IN_PROGRESS' && !fields.columnId
+  const updated = { ...moving, ...fields, ...(blockable ? {} : { isBlocked: false, blockedReason: null }) }
   const byPosition = (a, b) => a.position - b.position
   const rest = tasks.filter((task) => task.id !== taskId)
-  const target = rest.filter((task) => task.status === status).sort(byPosition)
+  const target = rest.filter((task) => laneOf(task) === lane).sort(byPosition)
   target.splice(Math.min(Math.max(position - 1, 0), target.length), 0, updated)
-  const source = status === moving.status ? [] : rest.filter((task) => task.status === moving.status).sort(byPosition)
+  const source = lane === laneOf(moving) ? [] : rest.filter((task) => laneOf(task) === laneOf(moving)).sort(byPosition)
 
   const renumbered = new Map()
   for (const column of [source, target]) {

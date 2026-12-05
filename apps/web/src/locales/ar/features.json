@@ -200,7 +200,10 @@
       "phase": "المرحلة",
       "startDate": "تاريخ البداية",
       "endDate": "تاريخ النهاية",
-      "name": "الاسم"
+      "name": "الاسم",
+      "backlogName": "اسم قائمة الانتظار",
+      "icon": "الأيقونة",
+      "colour": "اللون"
     },
     "changedDescription": "عدّل الوصف",
     "flaggedBlocked": "ميّزها كمتوقفة",
@@ -238,6 +241,11 @@
     "taskActionImported": "استورد المهمة",
     "taskActionMoved": "نقلها من {{from}} إلى {{to}}",
     "taskActionEdited": "عدّل المهمة",
-    "taskActionDeleted": "حذف المهمة"
+    "taskActionDeleted": "حذف المهمة",
+    "columnAdded": "أضاف العمود «{{name}}»",
+    "columnUpdated": "عدّل العمود «{{name}}»",
+    "columnMoved": "نقل العمود «{{name}}»",
+    "columnPlace": "من الموضع {{from}} إلى الموضع {{to}}",
+    "columnDeleted": "حذف العمود «{{name}}»"
   }
 }

@@ -11,6 +11,7 @@ export async function resetDatabase() {
     prisma.notification.deleteMany(),
     prisma.taskAssignee.deleteMany(),
     prisma.task.deleteMany(),
+    prisma.boardColumn.deleteMany(),
     prisma.invitation.deleteMany(),
     prisma.projectMember.deleteMany(),
     prisma.project.deleteMany(),

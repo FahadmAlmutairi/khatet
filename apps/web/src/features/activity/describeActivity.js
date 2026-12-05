@@ -42,6 +42,10 @@ export function changeLines(changes = []) {
   })
 }
 
+// US-20: a move names the columns as they were called then; older entries only have statuses.
+const fromPlace = (details) => details.fromColumn ?? statusLabel(details.from)
+const toPlace = (details) => details.toColumn ?? statusLabel(details.to)
+
 // The sentence for one log entry: before and after go around the task title, and more holds
 // extra lines shown under it.
 export function describeActivity(event) {
@@ -64,7 +68,7 @@ export function describeActivity(event) {
     case 'TASK_UPDATED':
       return { before: t('taskUpdated'), after: '', more: changeLines(details.changes) }
     case 'TASK_MOVED':
-      return { before: t('taskMoved'), after: t('fromTo', { from: statusLabel(details.from), to: statusLabel(details.to) }), more: [] }
+      return { before: t('taskMoved'), after: t('fromTo', { from: fromPlace(details), to: toPlace(details) }), more: [] }
     case 'TASK_DELETED':
       return { before: t('taskDeleted'), after: details.status ? t('fromStatus', { status: statusLabel(details.status) }) : '', more: [] }
     // US-20: phases belong to the project, so the sentence names the phase instead of a task.
@@ -78,6 +82,15 @@ export function describeActivity(event) {
       return { before: t('phaseUpdated', { name: details.name }), after: '', more: changeLines(details.changes) }
     case 'PHASE_DELETED':
       return { before: t('phaseDeleted', { name: details.name }), after: '', more: [t('phaseDeletedNote')] }
+    // US-20: board columns belong to the project, so the sentence names the column.
+    case 'COLUMN_ADDED':
+      return { before: t('columnAdded', { name: details.name }), after: '', more: [] }
+    case 'COLUMN_UPDATED':
+      return { before: t('columnUpdated', { name: details.name }), after: '', more: changeLines(details.changes) }
+    case 'COLUMN_MOVED':
+      return { before: t('columnMoved', { name: details.name }), after: '', more: [t('columnPlace', { from: details.from, to: details.to })] }
+    case 'COLUMN_DELETED':
+      return { before: t('columnDeleted', { name: details.name }), after: '', more: [] }
     case 'MEMBER_INVITED':
       return { before: t('memberInvited', { username: details.username }), after: '', more: [] }
     case 'INVITATION_CANCELLED':
@@ -117,7 +130,7 @@ export function describeTaskActivity(event) {
         more: [],
       }
     case 'TASK_MOVED':
-      return { text: t('taskActionMoved', { from: statusLabel(details.from), to: statusLabel(details.to) }), more: [] }
+      return { text: t('taskActionMoved', { from: fromPlace(details), to: toPlace(details) }), more: [] }
     case 'TASK_UPDATED': {
       const lines = changeLines(details.changes)
       return lines.length === 1 ? { text: lowerFirst(lines[0]), more: [] } : { text: t('taskActionEdited'), more: lines }

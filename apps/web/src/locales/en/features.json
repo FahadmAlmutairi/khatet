@@ -200,7 +200,10 @@
       "phase": "Phase",
       "startDate": "Start date",
       "endDate": "End date",
-      "name": "Name"
+      "name": "Name",
+      "backlogName": "Backlog name",
+      "icon": "Icon",
+      "colour": "Colour"
     },
     "changedDescription": "Changed the description",
     "flaggedBlocked": "Flagged as blocked",
@@ -238,6 +241,11 @@
     "taskActionImported": "imported the task",
     "taskActionMoved": "moved it from {{from}} to {{to}}",
     "taskActionEdited": "edited the task",
-    "taskActionDeleted": "deleted the task"
+    "taskActionDeleted": "deleted the task",
+    "columnAdded": "added the column “{{name}}”",
+    "columnUpdated": "edited the column “{{name}}”",
+    "columnMoved": "moved the column “{{name}}”",
+    "columnPlace": "Place {{from}} to place {{to}}",
+    "columnDeleted": "deleted the column “{{name}}”"
   }
 }

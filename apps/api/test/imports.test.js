@@ -31,6 +31,17 @@ describe.skipIf(!hasTestDatabase)('US-33: import tasks from a CSV file', () => {
   ].join('\n')
   const mapping = ['title', 'description', 'status', 'priority', 'dueDate', 'assignees']
 
+  // US-20: a status whose built-in column the owner deleted has nowhere to go on the board.
+  it('refuses rows whose status column was deleted from the board', async () => {
+    await request(app).get(`/api/projects/${project.id}/columns`).set(authHeader(owner))
+    const progress = await prisma.boardColumn.findFirst({ where: { projectId: project.id, kind: 'IN_PROGRESS' } })
+    expect((await request(app).delete(`/api/columns/${progress.id}`).set(authHeader(owner))).status).toBe(200)
+
+    const res = await preview(owner, { csv, mapping })
+    expect(res.body.rows[0].errors).toContainEqual({ field: 'status', message: 'This board has no In Progress column.' })
+    expect(res.body.validCount).toBe(2)
+  })
+
   describe('preview', () => {
     it('answers the columns, a suggested match and sample rows, and saves nothing', async () => {
       const res = await preview(owner, { csv })
