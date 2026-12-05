@@ -3,7 +3,7 @@ import i18n, { getLocale } from '../i18n/index.js'
 // One typed error for every failed request, following the error shape in
 // docs/api-contract.md: `message` is safe to show, `code` drives behaviour.
 export class ApiError extends Error {
-  constructor({ code, message, status = 400, fieldErrors = [], nextAllowedAt = null }) {
+  constructor({ code, message, status = 400, fieldErrors = [], nextAllowedAt = null, taskCount = null }) {
     super(message)
     this.name = 'ApiError'
     this.code = code
@@ -11,6 +11,8 @@ export class ApiError extends Error {
     this.fieldErrors = fieldErrors
     // US-31: 429 REPORT_TOO_SOON says when the next report can be generated (ISO date and time).
     this.nextAllowedAt = nextAllowedAt
+    // US-20: 409 COLUMN_NOT_EMPTY says how many tasks the column still has.
+    this.taskCount = taskCount
   }
 }
 

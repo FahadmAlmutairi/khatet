@@ -15,9 +15,11 @@ import Menu from '../../components/ui/Menu.jsx'
 import InfoTip from '../../components/ui/InfoTip.jsx'
 import { ErrorState, LoadingState, Notice, StateBadge } from '../../components/ui/States.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
-import { dueLine, formatDueDate, statusLabel, MAX_TEXT_LENGTH } from '../../lib/domain.js'
+import { dueLine, formatDueDate, laneOf, statusLabel, MAX_TEXT_LENGTH } from '../../lib/domain.js'
 import { fadeOutCard, rememberCardPositions } from '../../lib/motion.js'
 import { moveMenuItems } from './moveMenu.jsx'
+import { useBoardLanes } from './lanes.js'
+import { ColumnIcon } from './BoardColumnsEditor.jsx'
 import TaskActivity from '../activity/TaskActivity.jsx'
 import TaskFields from './TaskFields.jsx'
 import { taskValues } from './taskValues.js'
@@ -43,31 +45,36 @@ function TopBar({ eyebrow, children, onClose }) {
 }
 
 // US-16: the status pill is the control that changes the status.
+// US-20: the pill names the task's column on this board, which may be renamed or added.
 function StatusControl({ task, onMove }) {
   const { t } = useTranslation('workspace')
+  const lanes = useBoardLanes()
+  const lane = lanes?.find((item) => item.value === laneOf(task))
+  const label = lane?.label ?? statusLabel(task.status)
+  const icon = lane ? <ColumnIcon column={lane} /> : <StatusIcon status={task.status} />
   const tone = STATUS_TONES[task.status]
   if (!task.permissions.canMove) {
     return (
       <span className={`inline-flex h-9 w-fit items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-300 ${tone}`}>
-        <StatusIcon status={task.status} />
-        {statusLabel(task.status)}
+        {icon}
+        {label}
       </span>
     )
   }
   return (
     <Menu
-      label={t('task.statusLabel', { status: statusLabel(task.status) })}
+      label={t('task.statusLabel', { status: label })}
       align="left"
       listClassName="w-[260px]"
       buttonContent={
         <>
-          <StatusIcon status={task.status} />
-          {statusLabel(task.status)}
+          {icon}
+          {label}
           <ChevronIcon direction="down" size={12} />
         </>
       }
       buttonClassName={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium ring-2 ring-transparent transition-[box-shadow,filter] duration-150 hover:shadow-[0_2px_6px_rgba(38,54,41,0.16)] hover:ring-current/35 hover:brightness-[0.92] aria-expanded:ring-current/35 lg:h-9 ${tone}`}
-      items={moveMenuItems(task, onMove, { heading: t('board.changeStatus'), note: true })}
+      items={moveMenuItems(task, onMove, { heading: t('board.changeStatus'), note: true, lanes })}
     />
   )
 }

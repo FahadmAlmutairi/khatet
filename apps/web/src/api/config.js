@@ -25,6 +25,10 @@ export const useRealAuth = Boolean(apiUrl && supabaseUrl && supabaseKey) && env.
 //   On since the backend was merged (PR #41, 4 Dec 2026). Set to false to hide the control.
 // timeline (US-29, Sprint 4): the Timeline page, its sidebar link and the Overview's Timeline card.
 //   Shown again on the live site after the Sprint 3 presentation (30 Nov 2026). Set to false to hide it.
+// boardColumns (US-20): GET/POST /api/projects/:projectId/columns, PATCH/DELETE /api/columns/:columnId,
+//   `columnId` on tasks and moves, and `backlogName` on projects (docs/api-contract.md, Board columns
+//   contract). Built with the routes on feat/board-columns. Set to false to show the four built-in
+//   columns without the column controls, for a server that does not have the routes.
 // imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. On since the
 //   whole dialog (upload, match columns, check rows, result) is merged. Set to false to hide it.
 export const apiReady = {
@@ -36,6 +40,7 @@ export const apiReady = {
   timeline: true,
   reportSchedule: true,
   imports: true,
+  boardColumns: true,
 }
 
 // US-31: the AI report page shows on sample data, and on the live site once its routes are ready.
@@ -43,6 +48,9 @@ export const reportAvailable = apiReady.aiReport || !useRealAuth
 
 // US-32: the Automatic reports control, on sample data or once the schedule routes are live.
 export const reportScheduleAvailable = reportAvailable && (apiReady.reportSchedule || !useRealAuth)
+
+// US-20: the board's own columns and the owner's column controls, on sample data or once the routes are live.
+export const boardColumnsAvailable = apiReady.boardColumns || !useRealAuth
 
 // US-33: the owner's Import tasks button shows on sample data, and on the live site once ready.
 export const importAvailable = apiReady.imports || !useRealAuth

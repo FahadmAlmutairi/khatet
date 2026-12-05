@@ -52,8 +52,9 @@ const realMembersAndNotifications = {
   createTask: (projectId, input) => apiFetch(`/projects/${projectId}/tasks`, { method: 'POST', body: input }),
   getTask: (taskId) => apiFetch(`/tasks/${taskId}`),
   updateTask: (taskId, patch) => apiFetch(`/tasks/${taskId}`, { method: 'PATCH', body: patch }),
-  moveTask: (taskId, { status, position }) =>
-    apiFetch(`/tasks/${taskId}/move`, { method: 'POST', body: { status, position } }),
+  // US-20: { status, position } or { columnId, position } (docs/api-contract.md, Board movement contract).
+  moveTask: (taskId, { status, columnId, position }) =>
+    apiFetch(`/tasks/${taskId}/move`, { method: 'POST', body: columnId ? { columnId, position } : { status, position } }),
   deleteTask: (taskId) => apiFetch(`/tasks/${taskId}`, { method: 'DELETE', keepalive: true }),
   markNotificationRead: (notificationId) =>
     apiFetch(`/notifications/${notificationId}`, { method: 'PATCH', body: { read: true } }),
@@ -83,6 +84,15 @@ const realPhases = {
   createPhase: (projectId, input) => apiFetch(`/projects/${projectId}/phases`, { method: 'POST', body: input }),
   updatePhase: (phaseId, patch) => apiFetch(`/phases/${phaseId}`, { method: 'PATCH', body: patch }),
   deletePhase: (phaseId) => apiFetch(`/phases/${phaseId}`, { method: 'DELETE' }),
+}
+
+// US-20: board columns (docs/api-contract.md, Board columns contract). Every write answers all
+// the columns, left to right. Backlog's name is a project setting (updateProject { backlogName }).
+const realColumns = {
+  getColumns: (projectId) => apiFetch(`/projects/${projectId}/columns`),
+  addColumn: (projectId, input) => apiFetch(`/projects/${projectId}/columns`, { method: 'POST', body: input }),
+  updateColumn: (columnId, patch) => apiFetch(`/columns/${columnId}`, { method: 'PATCH', body: patch }),
+  deleteColumn: (columnId) => apiFetch(`/columns/${columnId}`, { method: 'DELETE' }),
 }
 
 // US-33: CSV import (docs/api-contract.md, Import contract). The file's text goes inside JSON.
@@ -120,7 +130,7 @@ const live = {
   ...sample,
   ...auth,
   ...(useRealAuth
-    ? { ...realProjects, ...realMembersAndNotifications, ...realReports, ...realReportSchedule, ...realPhases, ...realActivity, ...realImports }
+    ? { ...realProjects, ...realMembersAndNotifications, ...realReports, ...realReportSchedule, ...realPhases, ...realActivity, ...realImports, ...realColumns }
     : {}),
 }
 

@@ -15,7 +15,9 @@ import {
   useSensors,
 } from '@dnd-kit/core'
 import { arrayMove, rectSortingStrategy, SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import { ChevronIcon, PlusIcon } from '../../components/icons.jsx'
+import { ChevronIcon, MoreIcon, PlusIcon } from '../../components/icons.jsx'
+import Menu from '../../components/ui/Menu.jsx'
+import { ColumnIcon, ColumnsIcon, colourOf, RenameField } from './BoardColumnsEditor.jsx'
 import StatusIcon from '../../components/StatusIcon.jsx'
 import InfoTip from '../../components/ui/InfoTip.jsx'
 import { isRtl } from '../../i18n/index.js'
@@ -34,8 +36,10 @@ const ACCENTS = {
 const COLUMN_PREFIX = 'column:'
 const isColumnId = (id) => String(id).startsWith(COLUMN_PREFIX)
 
-function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, onCreate }) {
+function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, onCreate, edit, wide }) {
   const { t } = useTranslation('workspace')
+  const renaming = edit?.renaming === status.value
+  const setRenaming = (on) => edit?.setRenaming(on ? status.value : null)
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${status.value}`, data: { type: 'column', status: status.value } })
   const headingId = `column-${status.value}`
 
@@ -43,7 +47,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
     <section
       ref={setNodeRef}
       aria-labelledby={headingId}
-      className={`relative flex min-h-40 w-[calc(100%-24px)] shrink-0 snap-center max-lg:[transform:translateZ(0)] sm:w-[274px] sm:snap-start flex-col gap-3 rounded-[var(--radius-card)] border border-line p-3 transition-colors duration-150 lg:min-h-60 lg:w-auto lg:min-w-0 lg:flex-1 ${
+      className={`relative flex min-h-40 w-[calc(100%-24px)] shrink-0 snap-center max-lg:[transform:translateZ(0)] sm:w-[274px] sm:snap-start flex-col gap-3 rounded-[var(--radius-card)] border border-line p-3 transition-colors duration-150 lg:min-h-60 ${wide ? 'lg:w-[236px] lg:flex-none' : 'lg:w-auto lg:min-w-0 lg:flex-1'} ${
         isOver ? 'bg-nav-active' : 'bg-surface'
       }`}
     >
@@ -52,16 +56,43 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
           instead of drawing them a step behind the lane's border and colour bar. */}
       {/* The accent is clipped to the lane's rounded corners so it lines up with the border below it. */}
       <span aria-hidden="true" className="pointer-events-none absolute -inset-px overflow-hidden rounded-[var(--radius-card)]">
-        <span className={`absolute inset-x-0 top-0 h-1 ${ACCENTS[status.value]}`} />
+        <span className={`absolute inset-x-0 top-0 h-1 ${ACCENTS[status.value] ?? ''}`} style={ACCENTS[status.value] ? undefined : { background: colourOf(status.colour).bar }} />
       </span>
       {/* Below lg the status chips above the lanes already name each lane, so the heading is kept for screen readers only. */}
-      <h2 id={headingId} className="flex h-6 items-center gap-1.5 text-sm leading-[21px] font-normal text-body max-lg:sr-only">
-        <StatusIcon status={status.value} />
-        <span>
-          {statusLabel(status.value)} · {tasks.length}
+      {renaming ? (
+        <div className="h-6 max-lg:hidden">
+          <RenameField
+            column={edit.renamingPicker ? { ...status, startPicking: true } : status}
+            taken={edit.taken}
+            onCancel={() => (status.fresh ? edit.onCancelNew(status.value) : setRenaming(false))}
+            onSave={(name, look) => {
+              edit.onRename(status.value, name, look)
+              setRenaming(false)
+            }}
+          />
+        </div>
+      ) : (
+        <div className="flex h-6 items-center justify-between gap-2 max-lg:sr-only">
+      <h2 id={headingId} className="flex min-w-0 items-center gap-1.5 text-sm leading-[21px] font-normal text-body">
+        <ColumnIcon column={status} />
+        <span className="truncate">
+          {status.label} · {tasks.length}
           <span className="sr-only"> {t('board.taskCount', { count: tasks.length })}</span>
         </span>
       </h2>
+          {edit && (
+            <span className="-mr-1 max-lg:hidden">
+              <Menu
+                label={t('board.columns.actionsFor', { name: status.label })}
+                buttonContent={<MoreIcon />}
+                buttonClassName="inline-flex size-8 items-center justify-center rounded-lg text-muted hover:bg-white hover:text-heading aria-expanded:bg-white aria-expanded:text-heading"
+                listClassName="min-w-60"
+                items={edit.menuFor(status, () => setRenaming(true), tasks.length)}
+              />
+            </span>
+          )}
+        </div>
+      )}
       {/* The ids keep their identity between renders: dnd-kit turns off the make-room slide for a
           render in which the list looks new, so a fresh array each time made cards jump aside. */}
       <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
@@ -101,7 +132,7 @@ function Lane({ status, tasks, itemIds, usernames, onOpen, onMove, onReorder, on
 }
 
 // Backlog sits under the lanes, collapsed by default (Figma 324:778, "Backlog / Secondary").
-function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, open, onToggle }) {
+function BacklogPanel({ label, tasks, itemIds, usernames, onOpen, onMove, onReorder, open, onToggle }) {
   const { t } = useTranslation('workspace')
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}BACKLOG`, data: { type: 'column', status: 'BACKLOG' } })
 
@@ -117,7 +148,7 @@ function BacklogPanel({ tasks, itemIds, usernames, onOpen, onMove, onReorder, op
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="column-BACKLOG" className="flex items-center gap-1.5 text-sm leading-[21px] font-normal text-body">
           <StatusIcon status="BACKLOG" />
-          {statusLabel('BACKLOG')} · {tasks.length}
+          {label ?? statusLabel('BACKLOG')} · {tasks.length}
           <span className="sr-only"> {t('board.taskCount', { count: tasks.length })}</span>
           <InfoTip label={t('board.aboutBacklog')}>{t('board.aboutBacklogBody')}</InfoTip>
         </h2>
@@ -168,14 +199,16 @@ const dropAnimation = {
   sideEffects: defaultDropAnimationSideEffects({ styles: { active: { opacity: '0' } }, className: { dragOverlay: 'card-dropping' } }),
 }
 
-function idsByStatus(tasks) {
-  const ids = Object.fromEntries(STATUSES.map((status) => [status.value, []]))
+function idsByStatus(tasks, keys = STATUSES.map((status) => status.value)) {
+  const ids = Object.fromEntries(keys.map((key) => [key, []]))
   for (const task of [...tasks].sort((a, b) => a.position - b.position)) ids[task.status]?.push(task.id)
   return ids
 }
 
-export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpen, onMove, onCreate }) {
+export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpen, onMove, onCreate, columns: givenColumns, backlogLabel, edit }) {
   const { t } = useTranslation('workspace')
+  const columns = givenColumns ?? ACTIVE_STATUSES.map((status) => ({ ...status, label: statusLabel(status.value), builtIn: true }))
+  const keys = [...columns.map((column) => column.value), 'BACKLOG']
   // Phone: the status chips work as tabs for the lane in view (one lane per screen, with its neighbours peeking in).
   const scrollerRef = useRef(null)
   const [visibleLane, setVisibleLane] = useState(0)
@@ -223,8 +256,8 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
   useLayoutEffect(() => {
     playCardMoves(document)
   }, [tasks])
-  const savedIds = useMemo(() => idsByStatus(tasks), [tasks])
-  const fullIds = useMemo(() => idsByStatus(allTasks), [allTasks])
+  const savedIds = useMemo(() => idsByStatus(tasks, keys), [tasks, keys.join()])
+  const fullIds = useMemo(() => idsByStatus(allTasks, keys), [allTasks, keys.join()])
   const ids = dragIds ?? (landed?.base === savedIds ? landed.ids : savedIds)
 
   // Runs after the lanes change during a drag or at the drop: the lane the card leaves closes its
@@ -463,7 +496,8 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
       }}
     >
       {/* A soft fade at the end edge shows the chip row scrolls; it goes once the last chip is in view. */}
-      <div className="relative -mx-4 mb-3 lg:hidden">
+      <div className="relative -mx-4 mb-3 flex items-center lg:hidden">
+        <div className="relative min-w-0 flex-1">
         <nav
           aria-label={t('board.columnsNav')}
           ref={chipsRef}
@@ -471,7 +505,7 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
           className="relative overflow-x-auto px-4"
         >
           <ul className="flex w-max gap-2">
-            {ACTIVE_STATUSES.map((status, index) => (
+            {columns.map((status, index) => (
               <li key={status.value}>
                 <button
                   type="button"
@@ -481,8 +515,8 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
                     visibleLane === index ? 'border-action bg-nav-active' : 'border-line bg-white'
                   }`}
                 >
-                  <StatusIcon status={status.value} />
-                  {statusLabel(status.value)} · {ids[status.value].length}
+                  <ColumnIcon column={status} />
+                  {status.label} · {ids[status.value].length}
                 </button>
               </li>
             ))}
@@ -491,13 +525,25 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
         {!chipsAtEnd && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-linear-to-l rtl:bg-linear-to-r from-surface to-transparent" />
         )}
+        </div>
+        {edit && columns[visibleLane] && (
+          <div className="shrink-0 pr-4 pl-1">
+            <Menu
+              label={t('board.columns.actionsFor', { name: columns[visibleLane].label })}
+              buttonContent={<MoreIcon />}
+              buttonClassName="inline-flex size-11 items-center justify-center rounded-full border border-line bg-white text-heading"
+              listClassName="min-w-64"
+              items={edit.menuFor(columns[visibleLane], () => edit.setRenaming(columns[visibleLane].value), ids[columns[visibleLane].value].length, true)}
+            />
+          </div>
+        )}
       </div>
       <div
         ref={scrollerRef}
         onScroll={onScrollLanes}
-        className={`relative -mx-4 flex ${activeId ? '' : 'snap-x snap-mandatory'} scroll-px-4 gap-3 overflow-x-auto sm:gap-4 px-4 pb-1 lg:mx-0 lg:overflow-visible lg:px-0 lg:pb-0`}
+        className={`relative -mx-4 flex ${activeId ? '' : 'snap-x snap-mandatory'} scroll-px-4 gap-3 overflow-x-auto sm:gap-4 px-4 pb-1 lg:mx-0 ${columns.length > 5 ? 'lg:overflow-x-auto lg:pb-2' : 'lg:overflow-visible lg:pb-0'} lg:px-0`}
       >
-        {ACTIVE_STATUSES.map((status) => (
+        {columns.map((status, index) => (
           <Lane
             key={status.value}
             status={status}
@@ -507,12 +553,15 @@ export default function BoardColumns({ tasks, allTasks = tasks, usernames, onOpe
             onOpen={onOpen}
             onMove={onMove}
             onReorder={reorder}
-            onCreate={status.value === 'TODO' ? onCreate : undefined}
+            onCreate={index === 0 ? onCreate : undefined}
+            edit={edit}
+            wide={columns.length > 5}
           />
         ))}
       </div>
       <div className="mt-6">
         <BacklogPanel
+          label={backlogLabel}
           tasks={columnTasks('BACKLOG')}
           itemIds={ids.BACKLOG}
           usernames={usernames}

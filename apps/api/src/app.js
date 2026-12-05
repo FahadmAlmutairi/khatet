@@ -9,6 +9,7 @@ import { projectsRouter } from './projects/routes.js'
 import { membersRouter } from './members/routes.js'
 import { notificationsRouter } from './notifications/routes.js'
 import { tasksRouter } from './tasks/routes.js'
+import { columnsRouter } from './columns/routes.js'
 import { chatRouter } from './chat/routes.js'
 import { activityRouter } from './activity/routes.js'
 import { reportsRouter } from './reports/routes.js'
@@ -56,6 +57,7 @@ app.use('/api', authRouter)
 app.use('/api', membersRouter)
 app.use('/api', notificationsRouter)
 app.use('/api', tasksRouter)
+app.use('/api', columnsRouter)
 app.use('/api', importsRouter)
 app.use('/api', chatRouter)
 app.use('/api', activityRouter)

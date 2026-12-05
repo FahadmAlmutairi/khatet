@@ -3,7 +3,8 @@
 // POST /api/projects/:projectId/tasks   US-13: body { title, assigneeIds, description?, priority?, dueDate? }
 // GET    /api/tasks/:taskId              US-14: one task, for the task details page
 // PATCH  /api/tasks/:taskId              US-15, US-17: body with any of the create fields, isBlocked?, blockedReason?
-// POST   /api/tasks/:taskId/move         US-16: body { status, position }; answers every task in the project
+// POST   /api/tasks/:taskId/move         US-16: body { status, position } or { columnId, position } (US-20);
+//                                         answers every task in the project
 // DELETE /api/tasks/:taskId              US-18: answers { id }
 // Response shape matches the sample version in apps/web/src/api/mockServer.js.
 import { Router } from 'express'
@@ -14,6 +15,7 @@ import { TRANSACTION_OPTIONS } from '../lib/transactions.js'
 import { notifyAssigned } from '../notifications/routes.js'
 import { recordActivity, usernamesFor } from '../activity/record.js'
 import { archived, findMembership, isUuid } from '../projects/access.js'
+import { loadColumns, moveTarget, placeName } from '../columns/board.js'
 
 export const tasksRouter = Router()
 
@@ -110,6 +112,8 @@ export function serializeTask(task, membership) {
     title: task.title,
     description: task.description,
     status: task.status,
+    // US-20: the added column the task is in, or null in To Do, In Progress, Ready for Review, Done and Backlog.
+    columnId: task.columnId,
     position: task.position,
     isBlocked: task.isBlocked,
     blockedReason: task.blockedReason,
@@ -124,6 +128,15 @@ export function serializeTask(task, membership) {
   }
 }
 
+// Board order: by status, then tasks in added columns after the rest of their status, then position.
+function boardOrder(a, b) {
+  return (
+    STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) ||
+    (a.columnId ?? '').localeCompare(b.columnId ?? '') ||
+    a.position - b.position
+  )
+}
+
 // US-21: only members can see a project's tasks (NFR-11). An empty project answers [].
 tasksRouter.get('/projects/:projectId/tasks', signedIn, async (req, res) => {
   const membership = await findMembership(req.params.projectId, req.user.id)
@@ -132,7 +145,7 @@ tasksRouter.get('/projects/:projectId/tasks', signedIn, async (req, res) => {
     where: { projectId: membership.projectId },
     include: withAssignees,
   })
-  tasks.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.position - b.position)
+  tasks.sort(boardOrder)
 
   res.json(tasks.map((task) => serializeTask(task, membership)))
 })
@@ -150,7 +163,7 @@ tasksRouter.post('/projects/:projectId/tasks', signedIn, async (req, res) => {
     // Locking the project row makes task writes in one project wait for each other,
     // so two tasks created at the same moment cannot get the same position.
     await tx.$queryRaw`SELECT 1 FROM "projects" WHERE "id" = ${projectId}::uuid FOR UPDATE`
-    const last = await tx.task.aggregate({ where: { projectId, status: 'TODO' }, _max: { position: true } })
+    const last = await tx.task.aggregate({ where: { projectId, status: 'TODO', columnId: null }, _max: { position: true } })
 
     const created = await tx.task.create({
       data: {
@@ -207,9 +220,10 @@ async function renumber(tx, tasks) {
   }
 }
 
-function columnTasks(tx, projectId, status, exceptId) {
+// The tasks in one board column: a status, plus the added column's ID or null (US-20).
+function columnTasks(tx, projectId, { status, columnId }, exceptId) {
   return tx.task.findMany({
-    where: { projectId, status, id: { not: exceptId } },
+    where: { projectId, status, columnId, id: { not: exceptId } },
     orderBy: { position: 'asc' },
     select: { id: true, position: true },
   })
@@ -261,7 +275,8 @@ tasksRouter.patch('/tasks/:taskId', signedIn, async (req, res) => {
   const body = req.body && typeof req.body === 'object' ? req.body : {}
   const { assigneeIds, ...fields } = await validateTaskFields(body, task.projectId, { partial: true })
   if ('isBlocked' in body) {
-    if (body.isBlocked && task.status !== 'IN_PROGRESS') {
+    // US-20: only in the built-in In Progress column, not in a column the owner added.
+    if (body.isBlocked && (task.status !== 'IN_PROGRESS' || task.columnId)) {
       throw invalid([{ field: 'isBlocked', message: 'Only tasks in progress can be flagged as blocked.' }])
     }
     fields.isBlocked = Boolean(body.isBlocked)
@@ -298,46 +313,58 @@ tasksRouter.patch('/tasks/:taskId', signedIn, async (req, res) => {
 })
 
 // US-16: move a card to a column and place (1 is the top). The other cards shift, and a task
-// that leaves In Progress is no longer blocked. Answers every task, in board order.
+// that leaves the built-in In Progress column is no longer blocked. Answers every task, in board order.
+// US-20: the column is { status } for Backlog and the built-in columns, or { columnId } for any
+// column (an added column's tasks get status IN_PROGRESS, so progress and reports count them).
 tasksRouter.post('/tasks/:taskId/move', signedIn, async (req, res) => {
   const { task, membership } = await findTask(req.params.taskId, req.user.id)
   if (!taskPermissions(task, membership).canMove) throw forbidden('You do not have access to move this task.')
-  const status = req.body?.status
-  if (!STATUS_ORDER.includes(status)) throw invalid([{ field: 'status', message: 'Choose a status.' }])
   const position = Number.isInteger(req.body?.position) ? req.body.position : null
   const { projectId } = task
 
   const tasks = await prisma.$transaction(async (tx) => {
     await lockProject(tx, projectId)
     // Read again after the lock, in case another request moved or deleted it meanwhile.
-    const current = await tx.task.findUnique({ where: { id: task.id }, select: { status: true } })
+    const current = await tx.task.findUnique({ where: { id: task.id }, select: { status: true, columnId: true } })
     if (!current) throw new ApiError(404, 'NOT_FOUND', 'This task no longer exists. It may have been deleted.')
+    // Read after the lock as well, so the target column cannot be deleted during the move.
+    const columns = await loadColumns(tx, projectId)
+    const to = moveTarget(req.body, columns)
+    const sameColumn = to.status === current.status && to.columnId === current.columnId
 
-    const source = await columnTasks(tx, projectId, current.status, task.id)
-    const target = status === current.status ? source : await columnTasks(tx, projectId, status, task.id)
+    const source = await columnTasks(tx, projectId, current, task.id)
+    const target = sameColumn ? source : await columnTasks(tx, projectId, to, task.id)
     const index = Math.min(Math.max((position ?? target.length + 1) - 1, 0), target.length)
     target.splice(index, 0, { id: task.id, position: null })
 
+    const staysBlockable = to.status === 'IN_PROGRESS' && to.columnId === null
     await tx.task.update({
       where: { id: task.id },
-      data: { status, ...(status === 'IN_PROGRESS' ? {} : { isBlocked: false, blockedReason: null }) },
+      data: { ...to, ...(staysBlockable ? {} : { isBlocked: false, blockedReason: null }) },
     })
     if (target !== source) await renumber(tx, source)
     await renumber(tx, target)
-    // Reordering inside a column is not logged; a change of column is.
-    if (status !== current.status) {
+    // Reordering inside a column is not logged; a change of column is. fromColumn and toColumn
+    // name the columns, because two added columns both have status IN_PROGRESS.
+    if (!sameColumn) {
+      const { backlogName } = await tx.project.findUnique({ where: { id: projectId }, select: { backlogName: true } })
       await recordActivity(tx, {
         projectId,
         actor: req.user,
         type: 'TASK_MOVED',
         task,
-        details: { from: current.status, to: status },
+        details: {
+          from: current.status,
+          to: to.status,
+          fromColumn: placeName(current, columns, backlogName),
+          toColumn: placeName(to, columns, backlogName),
+        },
       })
     }
     return tx.task.findMany({ where: { projectId }, include: withAssignees })
   }, TRANSACTION_OPTIONS)
 
-  tasks.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.position - b.position)
+  tasks.sort(boardOrder)
   res.json(tasks.map((item) => serializeTask(item, membership)))
 })
 
@@ -348,7 +375,7 @@ tasksRouter.delete('/tasks/:taskId', signedIn, async (req, res) => {
 
   await prisma.$transaction(async (tx) => {
     await lockProject(tx, task.projectId)
-    const current = await tx.task.findUnique({ where: { id: task.id }, select: { status: true, title: true } })
+    const current = await tx.task.findUnique({ where: { id: task.id }, select: { status: true, columnId: true, title: true } })
     if (!current) return
     await tx.task.delete({ where: { id: task.id } })
     await recordActivity(tx, {
@@ -358,7 +385,7 @@ tasksRouter.delete('/tasks/:taskId', signedIn, async (req, res) => {
       task: { id: task.id, title: current.title },
       details: { status: current.status },
     })
-    await renumber(tx, await columnTasks(tx, task.projectId, current.status, task.id))
+    await renumber(tx, await columnTasks(tx, task.projectId, current, task.id))
   }, TRANSACTION_OPTIONS)
 
   res.json({ id: task.id })

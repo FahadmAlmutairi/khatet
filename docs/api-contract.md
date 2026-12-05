@@ -27,7 +27,7 @@ GET    /api/health
 GET    /api/projects
 POST   /api/projects
 GET    /api/projects/:projectId
-PATCH  /api/projects/:projectId                     (owner: name, description)
+PATCH  /api/projects/:projectId                     (owner: name, description, backlogName)
 POST   /api/projects/:projectId/archive             (owner: archive instead of delete)
 DELETE /api/projects/:projectId                     (owner: delete everything now, 204)
 GET    /api/archived-projects                       (the signed-in user's archived projects)
@@ -51,10 +51,14 @@ POST   /api/tasks/:taskId/move
 DELETE /api/tasks/:taskId                           (owner, EDIT_ALL)
 GET    /api/tasks/:taskId/activity
 GET    /api/projects/:projectId/activity?actorId=&taskId=&kind=&before=&limit=   (any member: project log)
-GET    /api/projects/:projectId/phases
-POST   /api/projects/:projectId/phases              (owner)
-PATCH  /api/phases/:phaseId                         (owner)
-DELETE /api/phases/:phaseId                         (owner, 204)
+GET    /api/projects/:projectId/columns             (any member: board columns, US-20)
+POST   /api/projects/:projectId/columns             (owner: add a column)
+PATCH  /api/columns/:columnId                       (owner: rename, icon, colour, move)
+DELETE /api/columns/:columnId                       (owner: delete an empty column)
+GET    /api/projects/:projectId/phases              (replaced by board columns, 1 Dec 2026)
+POST   /api/projects/:projectId/phases              (owner; replaced by board columns)
+PATCH  /api/phases/:phaseId                         (owner; replaced by board columns)
+DELETE /api/phases/:phaseId                         (owner, 204; replaced by board columns)
 GET    /api/projects/:projectId/messages?after=:cursor
 POST   /api/projects/:projectId/messages
 GET    /api/notifications
@@ -175,6 +179,24 @@ The move operation needs to communicate the task ID, destination status/column, 
 
 The UI must not treat animation completion as save success.
 
+`POST /api/tasks/:taskId/move` takes `{ status, position }` or, from US-20, `{ columnId, position }`. `status` reaches Backlog and the built-in columns; `columnId` reaches any column on the board, built-in or added. A task in an added column gets `status: "IN_PROGRESS"` and that column's `columnId`, so progress, the Overview and AI reports count it as in progress. A status whose built-in column was deleted, or a `columnId` no longer on the board, gets 422 `VALIDATION_FAILED` on that field ("This board has no Ready for Review column.", "This column is no longer on the board."). Positions are counted inside each column. Only the built-in In Progress column keeps the Blocked flag: a move anywhere else clears it, and `PATCH /api/tasks/:taskId` refuses `isBlocked: true` in an added column. Every task has `columnId` (null outside added columns). The answer is every task in the project, as before.
+
+## Board columns contract
+
+US-20, Sprint 4. Replaces phases (decided on 1 Dec 2026). The rules and screens are in `docs/design/board-columns/README.md`; the routes are in `apps/api/src/columns/routes.js`.
+
+A column is `{ id, projectId, name, kind, icon, colour, position }`. `kind` is `TODO`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `DONE` or `CUSTOM` (a column the owner added). `icon` and `colour` are set only on `CUSTOM` columns: one of `beaker`, `eye`, `code`, `bug`, `chat`, `bulb`, `pen`, `flag`, `clock`, `shield`, `rocket`, `star`, and one of `blue`, `violet`, `teal`, `coral`, `rose`, `slate`. `position` runs 1, 2, 3, ... from left to right. Every project starts with To Do, In Progress, Ready for Review and Done, created the first time its columns are read.
+
+- `GET /api/projects/:projectId/columns`, any member (404 for others, NFR-11; 410 `PROJECT_ARCHIVED` for an archived project): 200 with the columns, left to right.
+- `POST /api/projects/:projectId/columns`, owner only (403 `FORBIDDEN` for members), body `{ name, afterColumnId?, icon?, colour? }`: adds a `CUSTOM` column after `afterColumnId`, or just before Done when it is left out. Without `icon` or `colour`, the column takes the first one not yet used on the board. 201 with all the columns. A sixth column gets 409 `COLUMN_LIMIT` ("This board has 5 columns. Delete an empty column first, then add the new one."). `afterColumnId` set to Done gets 422 ("New columns go before Done.").
+- `PATCH /api/columns/:columnId`, owner only, body with any of `name`, `icon`, `colour`, `position`: 200 with all the columns. Every column can be renamed. Only `CUSTOM` columns change `icon` and `colour` (422 otherwise). `position` must be from 2 to one before last, so To Do stays first and Done last; To Do and Done cannot be moved (422 on `position`). A body with none of the four fields gets 422.
+- `DELETE /api/columns/:columnId`, owner only: 200 with all the columns. To Do and Done get 403 `FORBIDDEN` ("To Do and Done cannot be deleted."). A column with tasks gets 409 `COLUMN_NOT_EMPTY` with `taskCount` next to `code` ("Testing still has 2 tasks. Move them to another column first, then delete Testing."). Tasks are never moved or lost by a column change. In Progress and Ready for Review can be deleted when empty.
+- Names are 1 to 20 characters after trimming, and no two columns, nor a column and Backlog, share a name, ignoring case. Otherwise 422 on `name`: "Enter a name.", "Use 20 characters or fewer.", "A column already has this name."
+- Backlog stays in its panel under the board and is not a column. Its name is the project's `backlogName` (default "Backlog"), changed by the owner with `PATCH /api/projects/:projectId { backlogName }` under the same name rules (422 on `backlogName`). Every project in the API answers carries `backlogName`.
+- 404 `NOT_FOUND` for a column that does not exist or belongs to a project the user is not in. Column changes, task moves and imports in one project wait for each other (project row lock), so a column cannot be deleted while a task moves into it.
+- Each change is logged in the project log with `kind=project`: `COLUMN_ADDED` `{ name }`, `COLUMN_UPDATED` `{ name, changes: [{ field, from, to }] }` (field `name`, `icon` or `colour`), `COLUMN_MOVED` `{ name, from, to }` (positions), `COLUMN_DELETED` `{ name }`. Renaming Backlog is a `PROJECT_UPDATED` change on `backlogName`.
+- New tasks go to To Do. CSV imports use the built-in statuses only; a row whose status column was deleted is not ready ("This board has no In Progress column.").
+
 ## Import contract
 
 1. Preview accepts a CSV file and returns a preview operation plus detected columns/rows/issues.
@@ -221,7 +243,7 @@ The same route with `{ csv, mapping }` also saves nothing and adds the preview s
 
 The professor asked at the Sprint 2 demo for a project history that survives deleted tasks and departed members, so a reviewer can see what each person did. Every change to tasks, members, invitations and project settings adds an ActivityEvent (docs/data-model.md) in the same transaction.
 
-`GET /api/projects/:projectId/activity`, any member (404 for others, NFR-11), newest first. Query: `actorId` (one person, including former members), `taskId` (one task, including deleted ones), `kind` (`task` for task changes, `member` for members and invitations, `project` for project settings, archiving and phases), `before` (the `nextCursor` of the previous page) and `limit` (1 to 100, default 50); a value of the wrong form gets 422 `VALIDATION_FAILED` on that field. Answers `{ events, nextCursor, actors }`: each event is `{ id, projectId, type, actorId, actorUsername, taskId, taskTitle, details, createdAt }`, `nextCursor` is null on the last page, and `actors` is `[{ id, username }]` for everyone in the log, for the person filter. The web app shows it on the Project log page in the project's sidebar. `GET /api/tasks/:taskId/activity` (US-19) can read the same table with `taskId`.
+`GET /api/projects/:projectId/activity`, any member (404 for others, NFR-11), newest first. Query: `actorId` (one person, including former members), `taskId` (one task, including deleted ones), `kind` (`task` for task changes, `member` for members and invitations, `project` for project settings, archiving and board columns), `before` (the `nextCursor` of the previous page) and `limit` (1 to 100, default 50); a value of the wrong form gets 422 `VALIDATION_FAILED` on that field. Answers `{ events, nextCursor, actors }`: each event is `{ id, projectId, type, actorId, actorUsername, taskId, taskTitle, details, createdAt }`, `nextCursor` is null on the last page, and `actors` is `[{ id, username }]` for everyone in the log, for the person filter. The web app shows it on the Project log page in the project's sidebar. `GET /api/tasks/:taskId/activity` (US-19) can read the same table with `taskId`.
 
 ## Archived projects
 
@@ -238,6 +260,8 @@ Projects are archived instead of deleted, so the project log (who did what) is n
 The web app shows Archive project on the owner's Project settings page, with a confirmation. Each member finds the archived project under Settings > Archived projects, which opens a read-only page with the summary and the full project log, a Delete permanently action, and for the owner a Restore project action (both with a confirmation). Opening an archived project's old address shows that it is archived, with a link to its log.
 
 ## Phases and timeline
+
+Phases were replaced by board columns on 1 Dec 2026 (see Board columns contract); the phase routes below were never built. The timeline part still applies.
 
 US-20 (phases) and US-29 (timeline), Sprint 4. Written on 23 Nov 2026 with the web app's sample server (`apps/web/src/api/mockServer.js`), which already follows it. The web app calls these routes once `apiReady.phases` is on in `apps/web/src/api/config.js`.
 
@@ -282,7 +306,7 @@ Task access for members:
 - `VIEW_ONLY`: read tasks.
 - `EDIT_ASSIGNED` (default): edit and move only the tasks assigned to them.
 - `EDIT_ALL`: create, edit, move, and delete any task.
-- Every member can read and send project chat messages and read phases and the report schedule. Only the owner manages members, invitations, task access, phases, the report schedule, and project settings.
+- Every member can read and send project chat messages and read the board columns and the report schedule. Only the owner manages members, invitations, task access, board columns, the report schedule, and project settings.
 - Removing a member (`DELETE /api/projects/:projectId/members/:userId`) or leaving (`POST /api/projects/:projectId/leave`) answers 409 with code `ONLY_ASSIGNEE` and the affected tasks (one `fieldErrors` entry per task: `field: "tasks"`, `message` is the task title, `taskId` its ID) while that person is the only assignee of a task. The owner cannot leave their own project (403).
 - A signed-in user can open only the projects they belong to (NFR-11). Integration tests cover every endpoint with each access level.
 
