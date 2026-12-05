@@ -14,6 +14,26 @@ export function statusLabel(value) {
   return STATUSES.find((status) => status.value === value)?.label ?? value
 }
 
+// US-20: the board lane a task sits in. A task in a column the owner added has status
+// IN_PROGRESS and that column's ID (docs/api-contract.md, Board movement contract), so its
+// lane is the column ID; every other task's lane is its status.
+export function laneOf(task) {
+  return task.columnId ?? task.status
+}
+
+export function isStatusLane(lane) {
+  return STATUSES.some((status) => status.value === lane)
+}
+
+// The task fields a lane stands for, and the move request body that sends a task there.
+export function laneFields(lane) {
+  return isStatusLane(lane) ? { status: lane, columnId: null } : { status: 'IN_PROGRESS', columnId: lane }
+}
+
+export function laneBody(lane) {
+  return isStatusLane(lane) ? { status: lane } : { columnId: lane }
+}
+
 export const PRIORITIES = [
   { value: 'LOW', label: 'Low' },
   { value: 'MEDIUM', label: 'Medium' },

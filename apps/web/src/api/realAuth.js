@@ -87,6 +87,7 @@ export async function apiFetch(path, { method = 'GET', body, keepalive = false }
       message: error.message ?? 'Something went wrong. Try again.',
       fieldErrors: error.fieldErrors ?? [],
       nextAllowedAt: error.nextAllowedAt ?? null,
+      taskCount: error.taskCount ?? null,
     })
   }
   return payload

@@ -9,6 +9,7 @@ import Menu from '../../components/ui/Menu.jsx'
 import { dueLine } from '../../lib/domain.js'
 import { EASE, reducedMotion } from '../../lib/motion.js'
 import { moveMenuItems } from './moveMenu.jsx'
+import { useBoardLanes } from './lanes.js'
 
 export function BlockedPill() {
   return (
@@ -35,6 +36,7 @@ export function TaskCardBody({
   isOverlay = false,
   quiet = false,
 }) {
+  const lanes = useBoardLanes()
   // A card that has just been flagged gives one soft pulse on its red edge (not on page load).
   const wasBlocked = useRef(task.isBlocked)
   const [pulse, setPulse] = useState(false)
@@ -100,7 +102,7 @@ export function TaskCardBody({
                   ...(task.permissions.canMove && onReorder && canMoveDown
                     ? [{ key: 'down', label: downLabel, onSelect: () => onReorder(task, 1) }]
                     : []),
-                  ...(task.permissions.canMove ? moveMenuItems(task, onMove) : []),
+                  ...(task.permissions.canMove ? moveMenuItems(task, onMove, { lanes }) : []),
                   { key: 'open', label: 'Open task details', onSelect: () => onOpen(task.id) },
                 ]}
               />

@@ -2,7 +2,7 @@
 
 US-20 replaces "create and edit phases" (Sprint 4, decided on 1 Dec 2026). The project owner can rename, reorder, add and delete the board's columns. The design follows the rule for the whole app: subtle, obvious, simple. The interface shows no rule text. It shows a clear error only when someone tries something the rules do not allow.
 
-A clickable prototype on sample data is on the branch `feat/board-columns` (`apps/web/src/features/board/BoardColumnsEditor.jsx`, `BoardColumns.jsx`, `BoardPage.jsx`). Run the web app, open `/demo?tour=off`, then add `?design=board` to the Board address to see the sample Testing column (`?design=rename`, `icons`, `add` and `delete` open the other states). It is a reference for the look and behaviour, not code to merge as is.
+Built on the branch `feat/board-columns`: the web app (`apps/web/src/features/board/BoardColumnsEditor.jsx`, `BoardColumns.jsx`, `BoardPage.jsx`) and the API (`apps/api/src/columns/`). Run the web app and open `/demo?tour=off`, then the Board: each column's "⋯" menu and the Edit columns button change the columns (on sample data, until reload). The screenshots below are from the earlier prototype; the Edit columns window now keeps To Do first like Done, holds up to 5 columns, and asks before deleting a column.
 
 ## Rules
 
@@ -55,9 +55,12 @@ Desktop is 1440 x 900, phone is 390 x 844 (both at 2x).
 - Colour is never the only signal: every icon sits next to the column name.
 - After a column is added, moved, renamed or deleted, the project log records it (`kind=project`).
 
-## Data and API (proposal for the backend owners)
+## Data and API
+
+Built on 5 Dec 2026 as proposed below: `apps/api/src/columns/`, migration `20261205120000_add_board_columns`. The full contract is in `docs/api-contract.md` (Board columns contract). The web app still runs on sample data and is not connected to these routes yet.
 
 - A `BoardColumn` table: `id`, `projectId`, `name`, `kind` (`TODO`, `IN_PROGRESS`, `READY_FOR_REVIEW`, `DONE` or `CUSTOM`), `icon` and `colour` (CUSTOM only), `position`. Every project gets the four built-in rows. Backlog's name is a project field.
 - A task in an added column needs a link to that column. The simplest form keeps `status` as it is and adds a nullable `columnId` used only when the task sits in a CUSTOM column (its status is then `IN_PROGRESS` for progress and reports).
 - Routes: `GET /api/projects/:projectId/columns`, `POST` (add after a column), `PATCH /api/columns/:columnId` (name, icon, colour, position), `DELETE /api/columns/:columnId` (409 `COLUMN_NOT_EMPTY` when it has tasks, 409 `COLUMN_LIMIT` on a sixth column, 403 for fixed columns).
-- `docs/api-contract.md` and `docs/data-model.md` still describe phases (`Phases and timeline`). Update them when the routes are agreed.
+- Every write answers all the columns, left to right, because positions shift. Backlog is renamed with `PATCH /api/projects/:projectId { backlogName }`.
+- `docs/api-contract.md` and `docs/data-model.md` now describe board columns; phases are marked as replaced.

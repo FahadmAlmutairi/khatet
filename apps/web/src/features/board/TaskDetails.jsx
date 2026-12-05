@@ -14,9 +14,11 @@ import Menu from '../../components/ui/Menu.jsx'
 import InfoTip from '../../components/ui/InfoTip.jsx'
 import { ErrorState, LoadingState, Notice, StateBadge } from '../../components/ui/States.jsx'
 import { useToast } from '../../components/ui/toastContext.js'
-import { dueLine, formatDueDate, statusLabel, MAX_TEXT_LENGTH } from '../../lib/domain.js'
+import { dueLine, formatDueDate, laneOf, statusLabel, MAX_TEXT_LENGTH } from '../../lib/domain.js'
 import { fadeOutCard, rememberCardPositions } from '../../lib/motion.js'
 import { moveMenuItems } from './moveMenu.jsx'
+import { useBoardLanes } from './lanes.js'
+import { ColumnIcon } from './BoardColumnsEditor.jsx'
 import TaskActivity from '../activity/TaskActivity.jsx'
 import TaskFields from './TaskFields.jsx'
 import { taskValues } from './taskValues.js'
@@ -41,30 +43,35 @@ function TopBar({ eyebrow, children, onClose }) {
 }
 
 // US-16: the status pill is the control that changes the status.
+// US-20: the pill names the task's column on this board, which may be renamed or added.
 function StatusControl({ task, onMove }) {
+  const lanes = useBoardLanes()
+  const lane = lanes.find((item) => item.value === laneOf(task))
+  const label = lane?.label ?? statusLabel(task.status)
+  const icon = lane ? <ColumnIcon column={lane} /> : <StatusIcon status={task.status} />
   const tone = STATUS_TONES[task.status]
   if (!task.permissions.canMove) {
     return (
       <span className={`inline-flex h-9 w-fit items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-300 ${tone}`}>
-        <StatusIcon status={task.status} />
-        {statusLabel(task.status)}
+        {icon}
+        {label}
       </span>
     )
   }
   return (
     <Menu
-      label={`Status: ${statusLabel(task.status)}. Change status`}
+      label={`Status: ${label}. Change status`}
       align="left"
       listClassName="w-[260px]"
       buttonContent={
         <>
-          <StatusIcon status={task.status} />
-          {statusLabel(task.status)}
+          {icon}
+          {label}
           <ChevronIcon direction="down" size={12} />
         </>
       }
       buttonClassName={`inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-300 lg:h-9 ${tone}`}
-      items={moveMenuItems(task, onMove, { heading: 'Change status', note: true })}
+      items={moveMenuItems(task, onMove, { heading: 'Change status', note: true, lanes })}
     />
   )
 }

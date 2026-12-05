@@ -1,18 +1,22 @@
-import StatusIcon from '../../components/StatusIcon.jsx'
-import { STATUSES } from '../../lib/domain.js'
+import { laneOf, STATUSES } from '../../lib/domain.js'
+import { ColumnIcon } from './BoardColumnsEditor.jsx'
 
-// The status list used by the card menu and the status button in task details (US-16).
-// Choosing the current status does nothing.
-export function moveMenuItems(task, onMove, { heading = 'Move to', note = false } = {}) {
+const DEFAULT_LANES = STATUSES.map((status) => ({ ...status, builtIn: true }))
+
+// The list of places used by the card menu and the status button in task details (US-16).
+// US-20: `lanes` are this board's columns (see lanes.js), so added and renamed columns are
+// listed too. Choosing the current place does nothing.
+export function moveMenuItems(task, onMove, { heading = 'Move to', note = false, lanes = DEFAULT_LANES } = {}) {
+  const current = laneOf(task)
   return [
     { key: 'heading', heading },
-    ...STATUSES.map((status) => ({
-      key: status.value,
-      label: status.label,
-      icon: <StatusIcon status={status.value} />,
-      current: task.status === status.value,
+    ...lanes.map((lane) => ({
+      key: lane.value,
+      label: lane.label,
+      icon: <ColumnIcon column={lane} />,
+      current: current === lane.value,
       onSelect: () => {
-        if (task.status !== status.value) onMove(task, status.value)
+        if (current !== lane.value) onMove(task, lane.value)
       },
     })),
     ...(note
