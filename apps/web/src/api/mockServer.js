@@ -2,7 +2,7 @@
 // reviewed before the backend routes exist. It applies the same permission rules as
 // docs/api-contract.md so the screens show the right states, but the real checks
 // belong to the backend. Data resets when the page reloads.
-import { formatDueDate } from '../lib/domain.js'
+import { formatDueDate, laneFields, laneOf } from '../lib/domain.js'
 import { isDemoSession, shiftSampleDates } from './demoSession.js'
 import { ApiError } from './errors.js'
 import { createSampleData, SAMPLE_USER_ID } from './sampleData.js'
@@ -165,8 +165,9 @@ function projectTasks(projectId) {
     .sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status) || a.position - b.position)
 }
 
-function columnTasks(projectId, status, exceptId) {
-  return projectTasks(projectId).filter((task) => task.status === status && task.id !== exceptId)
+// The tasks in one board lane: a status, or an added column's ID (US-20).
+function columnTasks(projectId, lane, exceptId) {
+  return projectTasks(projectId).filter((task) => laneOf(task) === lane && task.id !== exceptId)
 }
 
 function renumber(tasks) {
@@ -324,6 +325,7 @@ export function signOut() {
 function serializeProject(project, membership) {
   return {
     ...project,
+    backlogName: project.backlogName ?? 'Backlog',
     role: membership.role,
     taskAccess: membership.taskAccess,
     permissions: {
@@ -395,8 +397,16 @@ export function updateProject(projectId, patch) {
     if (errors.length) throw invalid(errors)
 
     const project = db.projects.find((item) => item.id === projectId)
+    // US-20: Backlog's name follows the column name rules.
+    if ('backlogName' in patch) {
+      updates.backlogName = checkColumnName(patch.backlogName, projectColumns(projectId), '', 'BACKLOG', 'backlogName')
+    }
     const changes = []
     if (updates.name !== undefined && updates.name !== project.name) changes.push({ field: 'name', from: project.name, to: updates.name })
+    const backlogBefore = project.backlogName ?? 'Backlog'
+    if (updates.backlogName !== undefined && updates.backlogName !== backlogBefore) {
+      changes.push({ field: 'backlogName', from: backlogBefore, to: updates.backlogName })
+    }
     if (updates.description !== undefined && updates.description !== project.description) changes.push({ field: 'description' })
     Object.assign(project, updates, { updatedAt: now() })
     if (changes.length) logActivity(projectId, 'PROJECT_UPDATED', { details: { changes } })
@@ -715,7 +725,7 @@ export function updateTask(taskId, patch) {
     if (!taskPermissions(task, membership).canEdit) throw forbidden('You do not have access to edit this task.')
     const fields = validateTaskFields(patch, task.projectId, { partial: true })
     if ('isBlocked' in patch) {
-      if (patch.isBlocked && task.status !== 'IN_PROGRESS') {
+      if (patch.isBlocked && (task.status !== 'IN_PROGRESS' || task.columnId)) {
         throw invalid([{ field: 'isBlocked', message: 'Only tasks in progress can be flagged as blocked.' }])
       }
       fields.isBlocked = Boolean(patch.isBlocked)
@@ -753,20 +763,43 @@ function describeChanges(before, after) {
 }
 
 // Whole-number positions per column: the server shifts the other cards (decided 5 Oct 2026).
-export function moveTask(taskId, { status, position }) {
+// US-20: { status } for Backlog and the built-in columns, or { columnId } for any column.
+export function moveTask(taskId, { status, columnId, position }) {
   return respond('moveTask', () => {
     const { task, membership } = findTask(taskId)
     if (!taskPermissions(task, membership).canMove) throw forbidden('You do not have access to move this task.')
-    if (!STATUS_ORDER.includes(status)) throw invalid([{ field: 'status', message: 'Choose a status.' }])
+    const columns = projectColumns(task.projectId)
+    let lane
+    if (columnId) {
+      const column = columns.find((item) => item.id === columnId)
+      if (!column) throw invalid([{ field: 'columnId', message: 'This column is no longer on the board.' }])
+      lane = column.kind === 'CUSTOM' ? column.id : column.kind
+    } else {
+      if (!STATUS_ORDER.includes(status)) throw invalid([{ field: 'status', message: 'Choose a status.' }])
+      if (status !== 'BACKLOG' && !columns.some((column) => column.kind === status)) {
+        throw invalid([{ field: 'status', message: `This board has no ${BUILT_IN_COLUMNS.find((item) => item.kind === status).name} column.` }])
+      }
+      lane = status
+    }
+    const from = laneOf(task)
 
-    const source = columnTasks(task.projectId, task.status, task.id)
-    const target = status === task.status ? source : columnTasks(task.projectId, status, task.id)
+    const source = columnTasks(task.projectId, from, task.id)
+    const target = lane === from ? source : columnTasks(task.projectId, lane, task.id)
     const index = Math.min(Math.max((position ?? target.length + 1) - 1, 0), target.length)
     target.splice(index, 0, task)
 
-    if (status !== task.status) logActivity(task.projectId, 'TASK_MOVED', { task, details: { from: task.status, to: status } })
-    task.status = status
-    if (status !== 'IN_PROGRESS') {
+    const fields = laneFields(lane)
+    if (lane !== from) {
+      const backlogName = db.projects.find((p) => p.id === task.projectId)?.backlogName ?? 'Backlog'
+      const nameOf = (value) => (value === 'BACKLOG' ? backlogName : columns.find((column) => (column.kind === 'CUSTOM' ? column.id : column.kind) === value)?.name ?? value)
+      logActivity(task.projectId, 'TASK_MOVED', {
+        task,
+        details: { from: task.status, to: fields.status, fromColumn: nameOf(from), toColumn: nameOf(lane) },
+      })
+    }
+    task.status = fields.status
+    task.columnId = fields.columnId
+    if (fields.status !== 'IN_PROGRESS' || fields.columnId) {
       task.isBlocked = false
       task.blockedReason = null
     }
@@ -783,7 +816,7 @@ export function deleteTask(taskId) {
     if (!taskPermissions(task, membership).canDelete) throw forbidden('You need Edit all tasks access to delete tasks.')
     db.tasks = db.tasks.filter((item) => item.id !== taskId)
     logActivity(task.projectId, 'TASK_DELETED', { task, details: { status: task.status } })
-    renumber(columnTasks(task.projectId, task.status))
+    renumber(columnTasks(task.projectId, laneOf(task)))
     return { id: taskId }
   })
 }
@@ -1124,6 +1157,180 @@ export function deletePhase(phaseId) {
   })
 }
 
+// ---------- Board columns (US-20) ----------
+// The same rules as apps/api/src/columns (docs/api-contract.md, Board columns contract).
+
+const MAX_COLUMNS = 5
+const COLUMN_NAME_LIMIT = 20
+const COLUMN_ICON_VALUES = ['beaker', 'eye', 'code', 'bug', 'chat', 'bulb', 'pen', 'flag', 'clock', 'shield', 'rocket', 'star']
+const COLUMN_COLOUR_VALUES = ['blue', 'violet', 'teal', 'coral', 'rose', 'slate']
+const BUILT_IN_COLUMNS = [
+  { kind: 'TODO', name: 'To Do' },
+  { kind: 'IN_PROGRESS', name: 'In Progress' },
+  { kind: 'READY_FOR_REVIEW', name: 'Ready for Review' },
+  { kind: 'DONE', name: 'Done' },
+]
+const isFixedColumn = (column) => column.kind === 'TODO' || column.kind === 'DONE'
+
+// A project's columns, left to right; the built-in ones are made the first time they are read.
+function projectColumns(projectId) {
+  db.boardColumns ??= []
+  if (!db.boardColumns.some((column) => column.projectId === projectId)) {
+    BUILT_IN_COLUMNS.forEach((column, index) => {
+      db.boardColumns.push({ id: newId('col'), projectId, name: column.name, kind: column.kind, icon: null, colour: null, position: index + 1 })
+    })
+  }
+  return db.boardColumns.filter((column) => column.projectId === projectId).sort((a, b) => a.position - b.position)
+}
+
+function renumberColumns(columns) {
+  columns.forEach((column, index) => {
+    column.position = index + 1
+  })
+}
+
+function checkColumnName(value, columns, backlogName, exceptId, field = 'name') {
+  const name = typeof value === 'string' ? value.trim() : ''
+  let message = ''
+  if (!name) message = 'Enter a name.'
+  else if (name.length > COLUMN_NAME_LIMIT) message = `Use ${COLUMN_NAME_LIMIT} characters or fewer.`
+  else if (
+    columns.some((column) => column.id !== exceptId && column.name.toLowerCase() === name.toLowerCase()) ||
+    (exceptId !== 'BACKLOG' && backlogName.toLowerCase() === name.toLowerCase())
+  ) {
+    message = 'A column already has this name.'
+  }
+  if (message) throw invalid([{ field, message }])
+  return name
+}
+
+function checkColumnLook(input, columns) {
+  const errors = []
+  const pick = (key, list, label) => {
+    if (input?.[key] === undefined || input[key] === null) {
+      const used = new Set(columns.map((column) => column[key]))
+      return list.find((value) => !used.has(value)) ?? list.at(-1)
+    }
+    if (!list.includes(input[key])) errors.push({ field: key, message: `Choose one of the ${label}.` })
+    return input[key]
+  }
+  const look = { icon: pick('icon', COLUMN_ICON_VALUES, 'icons'), colour: pick('colour', COLUMN_COLOUR_VALUES, 'colours') }
+  if (errors.length) throw invalid(errors)
+  return look
+}
+
+function backlogNameOf(projectId) {
+  return db.projects.find((project) => project.id === projectId)?.backlogName ?? 'Backlog'
+}
+
+function findColumn(columnId) {
+  const column = (db.boardColumns ?? []).find((item) => item.id === columnId)
+  if (!column) throw notFound('This column no longer exists. It may have been deleted.')
+  requireOwner(column.projectId, 'Only the project owner can change the board columns.')
+  return column
+}
+
+export function getColumns(projectId) {
+  return respond('getColumns', () => {
+    requireMembership(projectId)
+    return projectColumns(projectId)
+  })
+}
+
+export function addColumn(projectId, input = {}) {
+  return respond('addColumn', () => {
+    requireOwner(projectId, 'Only the project owner can change the board columns.')
+    const columns = projectColumns(projectId)
+    if (columns.length >= MAX_COLUMNS) {
+      throw new ApiError({
+        code: 'COLUMN_LIMIT',
+        status: 409,
+        message: `This board has ${MAX_COLUMNS} columns. Delete an empty column first, then add the new one.`,
+      })
+    }
+    const done = columns.at(-1)
+    let after = columns.at(-2)
+    if (input.afterColumnId) {
+      after = columns.find((column) => column.id === input.afterColumnId)
+      if (!after) throw invalid([{ field: 'afterColumnId', message: 'This column is no longer on the board.' }])
+      if (after === done) throw invalid([{ field: 'afterColumnId', message: `New columns go before ${done.name}.` }])
+    }
+    const name = checkColumnName(input.name, columns, backlogNameOf(projectId))
+    const look = checkColumnLook(input, columns)
+    const column = { id: newId('col'), projectId, name, kind: 'CUSTOM', ...look, position: 0 }
+    const order = [...columns]
+    order.splice(order.indexOf(after) + 1, 0, column)
+    db.boardColumns.push(column)
+    renumberColumns(order)
+    logActivity(projectId, 'COLUMN_ADDED', { details: { name } })
+    return projectColumns(projectId)
+  })
+}
+
+export function updateColumn(columnId, patch = {}) {
+  return respond('updateColumn', () => {
+    const column = findColumn(columnId)
+    const columns = projectColumns(column.projectId)
+    if (!['name', 'icon', 'colour', 'position'].some((key) => key in patch)) {
+      throw invalid([{ field: 'name', message: 'Send a name, icon, colour or position to change.' }])
+    }
+    const updates = {}
+    if ('name' in patch) updates.name = checkColumnName(patch.name, columns, backlogNameOf(column.projectId), column.id)
+    if ('icon' in patch || 'colour' in patch) {
+      if (column.kind !== 'CUSTOM') {
+        throw invalid([{ field: 'icon' in patch ? 'icon' : 'colour', message: `${column.name} keeps its own icon and colour.` }])
+      }
+      Object.assign(updates, checkColumnLook({ icon: patch.icon ?? column.icon, colour: patch.colour ?? column.colour }, columns))
+    }
+    let moveTo = null
+    if ('position' in patch) {
+      const [first, last] = [columns[0], columns.at(-1)]
+      if (isFixedColumn(column)) {
+        throw invalid([{ field: 'position', message: `${first.name} is always first and ${last.name} always last.` }])
+      }
+      if (!Number.isInteger(patch.position) || patch.position < 2 || patch.position > columns.length - 1) {
+        throw invalid([{ field: 'position', message: `Choose a place between ${first.name} and ${last.name}.` }])
+      }
+      if (patch.position !== column.position) moveTo = patch.position
+    }
+    const changes = ['name', 'icon', 'colour']
+      .filter((field) => field in updates && updates[field] !== column[field])
+      .map((field) => ({ field, from: column[field], to: updates[field] }))
+    const from = column.position
+    Object.assign(column, updates)
+    if (changes.length) logActivity(column.projectId, 'COLUMN_UPDATED', { details: { name: column.name, changes } })
+    if (moveTo) {
+      const order = columns.filter((item) => item !== column)
+      order.splice(moveTo - 1, 0, column)
+      renumberColumns(order)
+      logActivity(column.projectId, 'COLUMN_MOVED', { details: { name: column.name, from, to: moveTo } })
+    }
+    return projectColumns(column.projectId)
+  })
+}
+
+export function deleteColumn(columnId) {
+  return respond('deleteColumn', () => {
+    const column = findColumn(columnId)
+    const columns = projectColumns(column.projectId)
+    if (isFixedColumn(column)) throw forbidden(`${columns[0].name} and ${columns.at(-1).name} cannot be deleted.`)
+    const lane = column.kind === 'CUSTOM' ? column.id : column.kind
+    const taskCount = columnTasks(column.projectId, lane).length
+    if (taskCount) {
+      throw new ApiError({
+        code: 'COLUMN_NOT_EMPTY',
+        status: 409,
+        message: `${column.name} still has ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}. Move ${taskCount === 1 ? 'it' : 'them'} to another column first, then delete ${column.name}.`,
+        taskCount,
+      })
+    }
+    db.boardColumns = db.boardColumns.filter((item) => item !== column)
+    renumberColumns(columns.filter((item) => item !== column))
+    logActivity(column.projectId, 'COLUMN_DELETED', { details: { name: column.name } })
+    return projectColumns(column.projectId)
+  })
+}
+
 // ---------- Project log ----------
 
 const ACTIVITY_PAGE = 50
@@ -1132,7 +1339,7 @@ const ACTIVITY_PAGE = 50
 const ACTIVITY_KINDS = {
   task: (type) => type.startsWith('TASK_'),
   member: (type) => type.startsWith('MEMBER_') || type.startsWith('INVITATION_'),
-  project: (type) => type.startsWith('PROJECT_') || type.startsWith('PHASE_'),
+  project: (type) => type.startsWith('PROJECT_') || type.startsWith('PHASE_') || type.startsWith('COLUMN_'),
 }
 
 export function getActivity(projectId, { actorId, taskId, kind, before, limit = ACTIVITY_PAGE } = {}) {

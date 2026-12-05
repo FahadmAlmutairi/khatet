@@ -114,7 +114,8 @@ export function LookPicker({ icon, colour, onChange, onDone }) {
   )
 }
 
-export const MAX_COLUMNS = 8
+// At most 5 columns on the board; Backlog is kept under the board and not counted (US-20).
+export const MAX_COLUMNS = 5
 export const NAME_LIMIT = 20
 
 export function ColumnIcon({ column }) {
@@ -134,19 +135,6 @@ export function PencilIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path d="M10.5 2.75 13.25 5.5 5.5 13.25H2.75V10.5L10.5 2.75Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-    </svg>
-  )
-}
-
-export function GripIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      {[4, 8, 12].map((y) => (
-        <g key={y}>
-          <circle cx="6" cy={y} r="1.1" />
-          <circle cx="10" cy={y} r="1.1" />
-        </g>
-      ))}
     </svg>
   )
 }
@@ -343,6 +331,41 @@ function LockedNote({ children }) {
   return <p className="text-xs leading-4 text-muted">{children}</p>
 }
 
+// To Do and Done: they can be renamed but stay in place and cannot be deleted.
+function FixedColumnRow({ column, note, count, error, onRename }) {
+  const id = `col-${column.value}`
+  return (
+    <li className="flex items-center gap-1 rounded-[12px] border border-line bg-surface py-1.5 pr-3 pl-1 sm:gap-2">
+      <span className="inline-flex size-11 shrink-0 items-center justify-center sm:size-9">
+        <ColumnIcon column={column} />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <label htmlFor={id} className="sr-only">
+          Name of the {column.value === 'DONE' ? 'last' : 'first'} column
+        </label>
+        <input
+          id={id}
+          value={column.label}
+          maxLength={NAME_LIMIT}
+          onChange={(event) => onRename(event.target.value)}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-error` : `${id}-note`}
+          className={`h-10 w-full rounded-lg border px-2 text-base text-body focus:bg-white sm:h-9 sm:text-sm ${
+            error ? 'border-blocked bg-white' : 'border-transparent bg-transparent hover:border-line focus:border-input'
+          }`}
+        />
+        <NameError id={`${id}-error`} message={error} />
+        <span id={`${id}-note`} className="px-2">
+          <LockedNote>{note}</LockedNote>
+        </span>
+      </div>
+      <span className="hidden w-14 shrink-0 text-right text-xs text-muted sm:inline">
+        {count} {count === 1 ? 'task' : 'tasks'}
+      </span>
+    </li>
+  )
+}
+
 function NameError({ id, message }) {
   if (!message) return null
   return (
@@ -353,7 +376,7 @@ function NameError({ id, message }) {
 }
 
 // The full column list: rename, colour, reorder with buttons or drag, add and delete.
-export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlog, counts, onSave, onRequestDelete }) {
+export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlog, counts, onSave, onRequestDelete, saving = false }) {
   const [columns, setColumns] = useState(savedColumns)
   const [backlogName, setBacklogName] = useState(backlog.label)
   const [announce, setAnnounce] = useState('')
@@ -387,8 +410,13 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
       backlogName.trim(),
     )
   }
-  const movable = columns.filter((column) => column.value !== 'DONE')
-  const done = columns.find((column) => column.value === 'DONE')
+  // To Do is always first and Done always last: only the columns between them move or are deleted.
+  const first = columns[0]
+  const done = columns.at(-1)
+  const middle = columns.slice(1, -1)
+  // An empty column is deleted only after a confirmation. A column added in this window and not
+  // saved yet is just taken out again.
+  const [confirming, setConfirming] = useState(null)
 
   function update(value, patch) {
     setColumns((list) => list.map((column) => (column.value === value ? { ...column, ...patch } : column)))
@@ -397,7 +425,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
     setColumns((list) => {
       const index = list.findIndex((column) => column.value === value)
       const to = index + step
-      if (to < 0 || to >= list.length - 1) return list
+      if (to < 1 || to > list.length - 2) return list
       const next = [...list]
       const [item] = next.splice(index, 1)
       next.splice(to, 0, item)
@@ -412,7 +440,16 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
     })
   }
 
-  const full = columns.length + 1 >= MAX_COLUMNS
+  const full = columns.length >= MAX_COLUMNS
+  const fixedRow = (column, note) => (
+    <FixedColumnRow
+      column={column}
+      note={note}
+      count={counts[column.value] ?? 0}
+      error={errorFor(column.value, column.label)}
+      onRename={(label) => update(column.value, { label })}
+    />
+  )
   return (
     <Dialog open={open} onClose={onClose} variant="page" width={620} labelledBy="edit-columns-title">
       <MobileBackBar label="Board" onBack={onClose} title="Columns" />
@@ -432,16 +469,14 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
         </div>
 
         <ol aria-label="Board columns, in order" className="flex flex-col gap-2">
-          {movable.map((column, index) => {
+          {first && fixedRow(first, 'Always first. New tasks start here.')}
+          {middle.map((column, index) => {
             const count = counts[column.value] ?? 0
             return (
               <li
                 key={column.value}
                 className={`flex items-center gap-1 rounded-[12px] border bg-white py-1.5 pr-1.5 pl-1 sm:gap-2 ${column.fresh ? 'border-action shadow-[0_0_0_3px_var(--color-nav-active)]' : 'border-line'}`}
               >
-                <span aria-hidden="true" className="hidden w-6 cursor-grab justify-center text-muted sm:inline-flex" title="Drag to reorder">
-                  <GripIcon />
-                </span>
                 {column.builtIn ? (
                   <span className="inline-flex size-11 shrink-0 items-center justify-center sm:size-9">
                     <ColumnIcon column={column} />
@@ -467,7 +502,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                 )}
                 <div className="flex min-w-0 flex-1 flex-col">
                   <label htmlFor={`col-${column.value}`} className="sr-only">
-                    Name of column {index + 1}
+                    Name of column {index + 2}
                   </label>
                   <input
                     id={`col-${column.value}`}
@@ -491,51 +526,24 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                 <RowButton label={`Move ${column.label} up`} onClick={() => move(column.value, -1)} disabled={index === 0}>
                   <ChevronIcon direction="up" />
                 </RowButton>
-                <RowButton label={`Move ${column.label} down`} onClick={() => move(column.value, 1)} disabled={index === movable.length - 1}>
+                <RowButton label={`Move ${column.label} down`} onClick={() => move(column.value, 1)} disabled={index === middle.length - 1}>
                   <ChevronIcon direction="down" />
                 </RowButton>
                 <RowButton
                   label={`Delete ${column.label}`}
                   tone="danger"
-                  disabled={movable.length === 1}
-                  onClick={() => (count ? onRequestDelete(column) : setColumns((list) => list.filter((item) => item.value !== column.value)))}
+                  onClick={() => {
+                    if (count) onRequestDelete(column)
+                    else if (column.fresh) setColumns((list) => list.filter((item) => item.value !== column.value))
+                    else setConfirming(column)
+                  }}
                 >
                   <TrashIcon />
                 </RowButton>
               </li>
             )
           })}
-          {done && (
-            <li className="flex items-center gap-1 rounded-[12px] border border-line bg-surface py-1.5 pr-3 pl-1 sm:gap-2">
-              <span aria-hidden="true" className="hidden w-6 sm:inline-flex" />
-              <span className="inline-flex size-11 shrink-0 items-center justify-center sm:size-9">
-                <ColumnIcon column={done} />
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <label htmlFor="col-DONE" className="sr-only">
-                  Name of the finished column
-                </label>
-                <input
-                  id="col-DONE"
-                  value={done.label}
-                  maxLength={NAME_LIMIT}
-                  onChange={(event) => update('DONE', { label: event.target.value })}
-                  aria-invalid={Boolean(errorFor('DONE', done.label))}
-                  aria-describedby={errorFor('DONE', done.label) ? 'col-DONE-error' : undefined}
-                  className={`h-10 w-full rounded-lg border px-2 text-base text-body focus:bg-white sm:h-9 sm:text-sm ${
-                    errorFor('DONE', done.label) ? 'border-blocked bg-white' : 'border-transparent bg-transparent hover:border-line focus:border-input'
-                  }`}
-                />
-                <NameError id="col-DONE-error" message={errorFor('DONE', done.label)} />
-                <span className="px-2">
-                  <LockedNote>Always last. Tasks here count as finished in progress and reports.</LockedNote>
-                </span>
-              </div>
-              <span className="hidden w-14 shrink-0 text-right text-xs text-muted sm:inline">
-                {counts.DONE ?? 0} tasks
-              </span>
-            </li>
-          )}
+          {done && done !== first && fixedRow(done, 'Always last. Tasks here count as finished in progress and reports.')}
         </ol>
 
         <div className="flex flex-col gap-1.5">
@@ -549,7 +557,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
             Add column
           </button>
           <p className="text-center text-xs text-muted">
-            New columns go before {done?.label ?? 'Done'}. A board holds up to {MAX_COLUMNS} columns, Backlog included.
+            New columns go before {done?.label ?? 'Done'}. A board holds up to {MAX_COLUMNS} columns. Backlog is not counted.
           </p>
         </div>
 
@@ -575,13 +583,24 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
         <p role="status" className="sr-only">
           {announce}
         </p>
+        <DeleteColumnDialog
+          column={confirming}
+          columns={columns}
+          count={0}
+          onClose={() => setConfirming(null)}
+          onConfirm={(column) => {
+            setColumns((list) => list.filter((item) => item.value !== column.value))
+            setConfirming(null)
+            setAnnounce(`${column.label} is deleted when you save the columns.`)
+          }}
+        />
 
         <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4 max-sm:flex-col-reverse">
           <Button variant="secondary" onClick={onClose} fullOnPhone>
             Cancel
           </Button>
-          <Button onClick={save} fullOnPhone>
-            Save columns
+          <Button onClick={save} disabled={saving} fullOnPhone>
+            {saving ? 'Saving…' : 'Save columns'}
           </Button>
         </div>
       </div>
