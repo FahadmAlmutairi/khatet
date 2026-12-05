@@ -37,7 +37,7 @@ describe.skipIf(!hasTestDatabase)('Project log: GET /api/projects/:projectId/act
 
     const [deleted, moved, updated, createdEvent] = res.body.events
     expect(deleted).toMatchObject({ actorUsername: 'owner_user', taskId, taskTitle: 'Write API tests' })
-    expect(moved.details).toEqual({ from: 'TODO', to: 'IN_PROGRESS' })
+    expect(moved.details).toEqual({ from: 'TODO', to: 'IN_PROGRESS', fromColumn: 'To Do', toColumn: 'In Progress' })
     expect(updated.details.changes).toEqual([
       { field: 'title', from: 'Write tests', to: 'Write API tests' },
       { field: 'priority', from: 'LOW', to: 'HIGH' },
