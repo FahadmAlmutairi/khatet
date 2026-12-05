@@ -1,12 +1,9 @@
 // US-20: the places a task can go on this board, for the "Move to" menus on cards and in task
-// details: Backlog (with its current name) and the board's columns, left to right. Screens
-// outside a board fall back to the five built-in statuses.
+// details: Backlog (with its current name) and the board's columns, left to right. Outside a
+// board there is no list, and the menus fall back to the five statuses.
 import { createContext, useContext } from 'react'
-import { STATUSES } from '../../lib/domain.js'
 
-const DEFAULT_LANES = STATUSES.map((status) => ({ ...status, builtIn: true }))
-
-export const BoardLanesContext = createContext(DEFAULT_LANES)
+export const BoardLanesContext = createContext(null)
 
 export function useBoardLanes() {
   return useContext(BoardLanesContext)

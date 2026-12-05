@@ -31,9 +31,11 @@ function serializeNotification(notification) {
     actorId: notification.actorId,
     invitationId: notification.invitationId,
     taskId: notification.taskId,
+    // US-32: the automatic report a REPORT_READY notification points to.
+    reportId: notification.reportId,
     read: notification.read,
     createdAt: notification.createdAt,
-    // The actor is null if their account was deleted.
+    // The actor is null if their account was deleted, and for REPORT_READY (the schedule).
     actorUsername: notification.actor?.username ?? 'unknown',
     projectName: notification.project.name,
     taskTitle: notification.task?.title ?? null,
@@ -78,5 +80,12 @@ export function notifyAssigned(tx, { task, userIds, actorId }) {
   const data = userIds
     .filter((userId) => userId !== actorId)
     .map((userId) => ({ userId, type: 'TASK_ASSIGNED', projectId: task.projectId, taskId: task.id, actorId }))
+  return data.length ? tx.notification.createMany({ data }) : null
+}
+
+// For project chat: notify each mentioned project member (other than the author).
+export function notifyMentioned(tx, { projectId, userIds, actorId }) {
+  const unique = [...new Set(userIds)].filter((userId) => userId !== actorId)
+  const data = unique.map((userId) => ({ userId, type: 'CHAT_MENTION', projectId, actorId }))
   return data.length ? tx.notification.createMany({ data }) : null
 }

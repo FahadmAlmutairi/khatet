@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CloseIcon, UndoIcon } from '../icons.jsx'
 import { ToastContext } from './toastContext.js'
 
@@ -17,6 +18,7 @@ function isTyping(element) {
 // show(message, tone, { onUndo, onExpire }) adds an Undo button for a few seconds; onExpire runs
 // when the message leaves without Undo (timed out, closed, or replaced by another message).
 export function ToastProvider({ children }) {
+  const { t } = useTranslation('common')
   const [toast, setToast] = useState(null)
   const [paused, setPaused] = useState(false)
   const current = useRef(null)
@@ -88,37 +90,37 @@ export function ToastProvider({ children }) {
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget)) setPaused(false)
             }}
-            className={`pointer-events-auto relative flex max-w-md items-center gap-1 overflow-hidden rounded-lg py-1 pr-1 pl-4 text-base text-white shadow-lg ${
+            className={`pointer-events-auto relative flex max-w-md items-center gap-1 overflow-hidden rounded-lg py-1 pe-1 ps-4 text-base text-white shadow-lg ${
               toast.tone === 'error' ? 'bg-blocked' : 'bg-heading'
             }`}
           >
-            <p aria-hidden="true" className="flex-1 py-2 pr-1">
+            <p aria-hidden="true" className="flex-1 py-2 pe-1">
               {toast.message}
             </p>
             {toast.onUndo && (
               <button
                 type="button"
                 onClick={() => finish(true)}
-                aria-label="Undo"
+                aria-label={t('actions.undo')}
                 aria-keyshortcuts="Control+Z Meta+Z"
                 className="inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md text-sm font-medium hover:bg-white/15 focus-visible:outline-white sm:px-3"
               >
                 <UndoIcon />
                 <span aria-hidden="true" className="hidden sm:inline">
-                  Undo
+                  {t('actions.undo')}
                 </span>
               </button>
             )}
             {/* A thin bar shrinks as the time runs out and stops while the timer is paused. */}
             <span
               aria-hidden="true"
-              className="toast-timer absolute bottom-0 left-0 h-[3px] w-full origin-left bg-white/55 motion-reduce:hidden"
+              className="toast-timer absolute bottom-0 start-0 h-[3px] w-full origin-left rtl:origin-right bg-white/55 motion-reduce:hidden"
               style={{ animationDuration: `${durationOf(toast)}ms`, animationPlayState: paused ? 'paused' : 'running' }}
             />
             <button
               type="button"
               onClick={() => finish(false)}
-              aria-label="Dismiss message"
+              aria-label={t('actions.dismiss')}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-white/15 focus-visible:outline-white"
             >
               <CloseIcon />

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNotifications } from '../../api/hooks.js'
 import { BellIcon } from '../../components/icons.jsx'
 import { animate } from '../../lib/motion.js'
@@ -6,6 +7,7 @@ import NotificationsPanel from './NotificationsPanel.jsx'
 
 // US-30: the bell shows how many notifications are unread.
 export default function NotificationsButton() {
+  const { t } = useTranslation('shell')
   const [open, setOpen] = useState(false)
   const notifications = useNotifications()
   const unread = notifications.data?.unreadCount ?? 0
@@ -36,7 +38,7 @@ export default function NotificationsButton() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread ? t('notifications.unreadLabel', { count: unread }) : t('notifications.title')}
         className="relative inline-flex size-11 items-center lg:size-10 justify-center rounded-[10px] border border-line bg-white text-heading hover:bg-surface"
       >
         <span ref={bellRef} className="inline-flex origin-top">
@@ -47,7 +49,7 @@ export default function NotificationsButton() {
           <span
             aria-hidden="true"
             data-testid="unread-badge"
-            className="absolute -right-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-white"
+            className="absolute -end-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#e5484d] px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-white"
           >
             {unread > 9 ? '9+' : unread}
           </span>

@@ -12,6 +12,7 @@ import { prisma } from '../db.js'
 import { requireAuth, requireUsername } from '../auth/requireAuth.js'
 import { invalid } from '../lib/errors.js'
 import { findMembership, isUuid } from '../projects/access.js'
+import { notifyMentioned } from '../notifications/routes.js'
 import { emitToProject } from '../realtime/socket.js'
 
 export const chatRouter = Router()
@@ -25,10 +26,16 @@ export const LIST_LIMIT = 100
 const withAuthor = { author: { select: { username: true } } }
 
 const TASK_TOKEN = /#\[task:([^\]\s]*)\]/g
+const MEMBER_MENTION = /(^|[^\w@])@([a-z0-9_]{3,20})(?!\w)/gi
 
 // The task IDs mentioned in a message, each once, in the order they first appear.
 export function referencedTaskIds(text) {
   return [...new Set([...text.matchAll(TASK_TOKEN)].map((match) => match[1]))]
+}
+
+// Lowercase usernames mentioned with @username in a message, each once.
+export function mentionedUsernames(text) {
+  return [...new Set([...text.matchAll(MEMBER_MENTION)].map((match) => match[2].toLowerCase()))]
 }
 
 // The current title of every task the messages mention, read in one query.
@@ -108,9 +115,24 @@ chatRouter.post('/projects/:projectId/messages', signedIn, async (req, res) => {
     }
   }
 
-  const message = await prisma.chatMessage.create({
-    data: { projectId, authorId: req.user.id, text },
-    include: withAuthor,
+  const message = await prisma.$transaction(async (tx) => {
+    const created = await tx.chatMessage.create({
+      data: { projectId, authorId: req.user.id, text },
+      include: withAuthor,
+    })
+    const names = mentionedUsernames(text)
+    if (names.length > 0) {
+      const members = await tx.projectMember.findMany({
+        where: { projectId, user: { username: { in: names } } },
+        select: { userId: true },
+      })
+      await notifyMentioned(tx, {
+        projectId,
+        userIds: members.map((member) => member.userId),
+        actorId: req.user.id,
+      })
+    }
+    return created
   })
   const [saved] = await serializeMessages(projectId, [message])
   emitToProject(projectId, 'message:new', saved)

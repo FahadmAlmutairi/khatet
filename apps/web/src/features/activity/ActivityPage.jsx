@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, useOutletContext } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useActivity, useMembers, useTasks } from '../../api/hooks.js'
@@ -7,31 +8,23 @@ import Avatar from '../../components/Avatar.jsx'
 import Button from '../../components/ui/Button.jsx'
 import SegmentedControl from '../../components/ui/SegmentedControl.jsx'
 import { EmptyState, ErrorState, LoadingState } from '../../components/ui/States.jsx'
+import { formatClock } from '../../lib/format.js'
 import { describeActivity, dayLabel } from './describeActivity.js'
-
-const timeFormat = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' })
-
-// The kinds of change the log can show (?kind= on the API), as tabs like Figma's Project Activity.
-const KINDS = [
-  ['', 'All'],
-  ['task', 'Tasks'],
-  ['member', 'Members'],
-  ['project', 'Project'],
-]
 
 // The project log: every change a member made, newest first. Entries stay after a task is
 // deleted or a member leaves, so the owner can see what each person did.
 export default function ActivityPage() {
+  const { t } = useTranslation('features')
   const { project } = useOutletContext()
   const members = useMembers(project.id)
   const tasks = useTasks(project.id)
-  useDocumentTitle('Project log', project.name)
+  useDocumentTitle(t('activity.title'), project.name)
 
   return (
     <section className="flex w-full max-w-3xl flex-col gap-6">
       <ProjectLog
         projectId={project.id}
-        heading={<h1 className="text-title font-bold text-body">Project log</h1>}
+        heading={<h1 className="text-title font-bold text-body">{t('activity.title')}</h1>}
         memberIds={members.isSuccess ? new Set(members.data.members.map((member) => member.userId)) : null}
         liveTaskIds={new Set((tasks.data ?? []).map((task) => task.id))}
       />
@@ -42,10 +35,18 @@ export default function ActivityPage() {
 // The log with its person filter and kind tabs. Also used for an archived project, where
 // memberIds is null and nothing links to the board (liveTaskIds is empty).
 export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds = new Set() }) {
+  const { t } = useTranslation('features')
   const [actorId, setActorId] = useState('')
   const [kind, setKind] = useState('')
   const activity = useActivity(projectId, { actorId: actorId || undefined, kind: kind || undefined, keepPrevious: true })
   const filterId = useId()
+
+  const kinds = [
+    ['', t('activity.kindAll')],
+    ['task', t('activity.kindTask')],
+    ['member', t('activity.kindMember')],
+    ['project', t('activity.kindProject')],
+  ]
 
   const pages = activity.data?.pages ?? []
   const events = pages.flatMap((page) => page.events)
@@ -67,7 +68,7 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
         {actors.length > 0 && (
           <div className="flex items-center gap-2 max-sm:w-full">
             <label htmlFor={filterId} className="shrink-0 text-sm font-medium text-body">
-              Person
+              {t('activity.personLabel')}
             </label>
             <select
               id={filterId}
@@ -75,11 +76,11 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
               onChange={(event) => setActorId(event.target.value)}
               className="min-h-11 flex-1 rounded-control border border-input bg-white px-3 text-base text-body sm:min-h-10 sm:min-w-44 sm:text-sm"
             >
-              <option value="">Everyone</option>
+              <option value="">{t('activity.everyone')}</option>
               {actors.map((actor) => (
                 <option key={actor.id} value={actor.id}>
                   {actor.username}
-                  {memberIds && !memberIds.has(actor.id) ? ' (former member)' : ''}
+                  {memberIds && !memberIds.has(actor.id) ? t('activity.formerMember') : ''}
                 </option>
               ))}
             </select>
@@ -87,12 +88,12 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
         )}
       </div>
 
-      <SegmentedControl label="Kind of change" options={KINDS} value={kind} onChange={setKind} className="-mt-2" />
+      <SegmentedControl label={t('activity.kindLabel')} options={kinds} value={kind} onChange={setKind} className="-mt-2" />
 
-      {activity.isPending && <LoadingState label="Loading the project log" />}
+      {activity.isPending && <LoadingState label={t('activity.loading')} />}
       {activity.isError && (
         <ErrorState
-          title="The project log could not be loaded"
+          title={t('activity.loadError')}
           message={errorMessage(activity.error)}
           onRetry={() => activity.refetch()}
         />
@@ -104,8 +105,8 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
           className={`log-entries flex flex-col gap-6 ${switching ? 'log-entries-switching' : ''}`}
         >
           {events.length === 0 && (
-            <EmptyState title={kind || chosen ? 'No matching changes' : 'Nothing in the log yet'}>
-              {kind || chosen ? null : 'Changes to tasks and members will show here.'}
+            <EmptyState title={kind || chosen ? t('activity.emptyFiltered') : t('activity.emptyTitle')}>
+              {kind || chosen ? null : t('activity.emptyBody')}
             </EmptyState>
           )}
 
@@ -131,7 +132,7 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
                       ))}
                     </div>
                     <time dateTime={event.createdAt} className="shrink-0 text-xs leading-5 text-muted tabular-nums">
-                      {timeFormat.format(new Date(event.createdAt))}
+                      {formatClock(event.createdAt)}
                     </time>
                   </li>
                 ))}
@@ -144,7 +145,7 @@ export function ProjectLog({ projectId, heading, memberIds = null, liveTaskIds =
       {activity.hasNextPage && (
         <div className="flex justify-center">
           <Button variant="secondary" onClick={() => activity.fetchNextPage()} loading={activity.isFetchingNextPage}>
-            Load older entries
+            {t('activity.loadOlder')}
           </Button>
         </div>
       )}
@@ -158,16 +159,16 @@ function EventText({ event, projectId, taskExists }) {
   const { before, after } = describeActivity(event)
   return (
     <>
-      <span className="font-semibold text-heading">{event.actorUsername}</span> {before}
+      <span className="font-semibold text-heading"><bdi>{event.actorUsername}</bdi></span> {before}
       {event.taskTitle && (
         <>
           {' '}
           {taskExists ? (
             <Link to={`/projects/${projectId}/board?task=${event.taskId}`} className="font-medium text-heading underline">
-              “{event.taskTitle}”
+              <bdi>“{event.taskTitle}”</bdi>
             </Link>
           ) : (
-            <span className="font-medium text-heading">“{event.taskTitle}”</span>
+            <span className="font-medium text-heading"><bdi>“{event.taskTitle}”</bdi></span>
           )}
         </>
       )}

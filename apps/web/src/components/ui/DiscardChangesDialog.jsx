@@ -1,25 +1,27 @@
+import { useTranslation } from 'react-i18next'
 import Button from './Button.jsx'
 import Dialog from './Dialog.jsx'
 
 // Asked before a form with unsaved changes closes.
 export default function DiscardChangesDialog({ open, onKeep, onDiscard }) {
+  const { t } = useTranslation('common')
   return (
     <Dialog
       open={open}
       onClose={onKeep}
-      title="Discard your changes?"
+      title={t('actions.discardChanges')}
       footer={
         <>
           <Button variant="secondary" onClick={onKeep}>
-            Keep editing
+            {t('actions.keepEditing')}
           </Button>
           <Button variant="danger" onClick={onDiscard}>
-            Discard changes
+            {t('actions.discard')}
           </Button>
         </>
       }
     >
-      <p className="text-base">The changes you made in this form will be lost.</p>
+      <p className="text-base">{t('actions.discardChangesBody')}</p>
     </Dialog>
   )
 }

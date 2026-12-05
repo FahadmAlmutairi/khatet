@@ -44,7 +44,7 @@
 
   --ease-apple: cubic-bezier(0.32, 0.72, 0, 1); /* quick start, soft landing (lib/motion.js) */
 
-  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: 'Inter Variable', Inter, 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
 
 @layer base {
@@ -52,6 +52,24 @@
     font-size: 100%; /* body text stays at 16px or more (NFR-03) */
     /* The app has one light theme. Without this, a dark system theme can restyle the white text fields. */
     color-scheme: light;
+  }
+
+  /* Arabic typography: slightly taller line height, no letter spacing, no forced uppercase. */
+  html:lang(ar) {
+    line-height: 1.65;
+  }
+
+  html:lang(ar) *,
+  html:lang(ar) *::before,
+  html:lang(ar) *::after {
+    letter-spacing: normal !important;
+    text-transform: none !important;
+  }
+
+  /* Empty dir="auto" fields default to LTR per the HTML spec; keep Arabic placeholders on the right. */
+  [dir='rtl'] :is(input, textarea)[dir='auto']:placeholder-shown {
+    direction: rtl;
+    text-align: right;
   }
 
   body {
@@ -134,8 +152,19 @@
   }
 }
 
+@keyframes sidebar-enter-rtl {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
 .sidebar-enter > * {
   animation: sidebar-enter 280ms var(--ease-apple);
+}
+
+[dir='rtl'] .sidebar-enter > * {
+  animation-name: sidebar-enter-rtl;
 }
 
 /* A new page settles in: a short fade and a 4px rise. */

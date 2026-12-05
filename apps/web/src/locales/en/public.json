@@ -1,0 +1,60 @@
+{
+  "demo": {
+    "bannerLabel": "Live demo",
+    "badge": "Live demo",
+    "sampleNote": "Sample project. Changes are not saved.",
+    "restartTour": "Restart tour",
+    "createAccount": "Create an account",
+    "leaveDemo": "Leave demo",
+    "stepOf": "Step {{current}} of {{total}}",
+    "closeTour": "Close tour",
+    "keepExploring": "Keep exploring",
+    "steps": {
+      "s1Title": "Start with what needs attention",
+      "s1Body": "Blocked and overdue tasks show up here first.",
+      "s2Title": "Move work across the board",
+      "s2Body": "Drag this card to Ready for Review, or use its More actions menu.",
+      "s2Success": "Moved. The whole team sees it.",
+      "s3Title": "Blocked is a flag, not a column",
+      "s3Body": "A blocked task keeps its place and shows why it is stuck.",
+      "s4Title": "Talk right next to the work",
+      "s4Body": "Message the team. Type # to mention a task, or @ to mention a member.",
+      "s5Title": "Ask for a project report",
+      "s5Body": "Get a summary, warnings and suggestions. It never changes your project.",
+      "s6Title": "Invite your team and set access",
+      "s6Body": "Invite teammates and choose what each person can edit.",
+      "s7Title": "You are ready to plan",
+      "s7Body": "Keep exploring, or create your own account."
+    }
+  },
+  "landing": {
+    "backToTopSr": ", back to the top",
+    "sectionsNav": "Page sections",
+    "footerNav": "Footer",
+    "preview": "Preview",
+    "guidedTour": "Guided tour",
+    "signIn": "Sign in",
+    "getStarted": "Get started",
+    "heroTitle": "Plan together. Finish on time.",
+    "heroSubtitle": "Project management for teams: tasks, board, chat and progress in one shared place.",
+    "tryDemo": "Try the live demo",
+    "tourHeading": "See the real app in two minutes",
+    "tourSubtitle": "A short tour of a sample project. No account needed.",
+    "startTour": "Start the guided tour",
+    "fiveStages": "5 clear stages, from Backlog to Done",
+    "previewStepLabel": "Step 2 of 7",
+    "previewStepTitle": "Move work across the board",
+    "previewStepBody": "Drag this card to Ready for Review.",
+    "footerTagline": "Team projects, planned together.",
+    "sourceCode": "Source code",
+    "sourceCodeSr": " on GitHub (opens in a new tab)",
+    "copyright": "© 2026 Khatet."
+  },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "This address does not match a page in Khatet.",
+    "routeErrorTitle": "This page could not be shown",
+    "routeErrorBody": "Something went wrong while loading this page.",
+    "goToProjects": "Go to my projects"
+  }
+}

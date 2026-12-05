@@ -1,3 +1,11 @@
+import i18n from '../i18n/index.js'
+import {
+  formatCalendarDate,
+  formatDayAndTime,
+  formatRelativeNotification,
+  formatShortDateValue,
+} from './format.js'
+
 // Enum values from docs/data-model.md with the labels the interface shows.
 
 export const STATUSES = [
@@ -11,6 +19,8 @@ export const STATUSES = [
 export const ACTIVE_STATUSES = STATUSES.filter((status) => status.value !== 'BACKLOG')
 
 export function statusLabel(value) {
+  const key = `common:status.${value}`
+  if (i18n.exists(key)) return i18n.t(key)
   return STATUSES.find((status) => status.value === value)?.label ?? value
 }
 
@@ -41,7 +51,10 @@ export const PRIORITIES = [
 ]
 
 export function priorityLabel(value) {
-  return PRIORITIES.find((priority) => priority.value === value)?.label ?? 'None'
+  if (!value) return i18n.t('common:priority.NONE')
+  const key = `common:priority.${value}`
+  if (i18n.exists(key)) return i18n.t(key)
+  return PRIORITIES.find((priority) => priority.value === value)?.label ?? i18n.t('common:priority.NONE')
 }
 
 export const TASK_ACCESS = [
@@ -51,58 +64,40 @@ export const TASK_ACCESS = [
 ]
 
 export function taskAccessLabel(value) {
+  const key = `common:taskAccess.${value}`
+  if (i18n.exists(key)) return i18n.t(key)
   return TASK_ACCESS.find((access) => access.value === value)?.label ?? value
 }
 
-export function roleLabel(role) {
-  return role === 'OWNER' ? 'Owner' : 'Member'
+export function taskAccessHelp(value) {
+  const key = `common:taskAccess.${value}_help`
+  if (i18n.exists(key)) return i18n.t(key)
+  return TASK_ACCESS.find((access) => access.value === value)?.help ?? ''
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+export function roleLabel(role) {
+  return role === 'OWNER' ? i18n.t('common:role.OWNER') : i18n.t('common:role.MEMBER')
+}
 
 // Due dates are calendar dates (YYYY-MM-DD), so they are read as plain parts to avoid a day shift.
-// Months are spelled as in Figma ("20 Sep"); Intl's en-GB gives "Sept".
 export function formatDueDate(value, { short = false } = {}) {
-  if (!value) return ''
-  const [year, month, day] = value.split('-').map(Number)
-  const date = `${day} ${MONTHS[month - 1]}`
-  return short ? date : `${date} ${year}`
+  return formatCalendarDate(value, { short })
 }
 
 // A moment as a short day and month in the viewer's time zone: "6 Oct".
 export function formatShortDate(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  return `${date.getDate()} ${MONTHS[date.getMonth()]}`
+  return formatShortDateValue(value)
 }
 
 // A moment with its time: "28 Sep, 07:30".
 export function formatTimestamp(value) {
-  if (!value) return ''
-  const date = new Date(value)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  // Built by hand because en-GB writes September as "Sept".
-  return `${formatShortDate(value)}, ${clock}`
-}
-
-function dayStart(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  return formatDayAndTime(value)
 }
 
 // Notification times as in Figma: "2m", "5m", "1h" in the desktop list, and
 // "08:15", "Yesterday" or "3 Oct" on the mobile page.
 export function notificationTime(value, now = new Date()) {
-  const date = new Date(value)
-  const minutes = Math.max(0, Math.floor((now - date) / 60_000))
-  const days = Math.round((dayStart(now) - dayStart(date)) / 86_400_000)
-  const clock = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
-  const dayLabel = days === 0 ? clock : days === 1 ? 'Yesterday' : `${date.getDate()} ${MONTHS[date.getMonth()]}`
-  let short
-  if (minutes < 1) short = 'now'
-  else if (minutes < 60) short = `${minutes}m`
-  else if (minutes < 24 * 60) short = `${Math.floor(minutes / 60)}h`
-  else short = days === 1 ? '1d' : `${date.getDate()} ${MONTHS[date.getMonth()]}`
-  return { short, long: dayLabel }
+  return formatRelativeNotification(value, now)
 }
 
 function todayKey(now = new Date()) {
@@ -123,10 +118,13 @@ export function dateFromToday(days, now = new Date()) {
 export function dueLine(dueDate, status, now = new Date()) {
   if (!dueDate) return null
   const today = todayKey(now)
-  if (dueDate === today) return { text: 'Due today', overdue: false }
+  if (dueDate === today) return { text: i18n.t('common:time.dueToday'), overdue: false }
   const overdue = dueDate < today && status !== 'DONE'
   const date = formatDueDate(dueDate, { short: true })
-  return { text: overdue ? `Overdue · ${date}` : `Due ${date}`, overdue }
+  return {
+    text: overdue ? i18n.t('common:time.overdueOn', { date }) : i18n.t('common:time.dueOn', { date }),
+    overdue,
+  }
 }
 
 // The longest description or blocked reason the API accepts (review M12).

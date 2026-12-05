@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { defaultAnimateLayoutChanges, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { AvatarStack } from '../../components/Avatar.jsx'
@@ -12,16 +13,17 @@ import { moveMenuItems } from './moveMenu.jsx'
 import { useBoardLanes } from './lanes.js'
 
 export function BlockedPill() {
+  const { t } = useTranslation('common')
   return (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-priority-high-bg px-2 py-0.5 text-xs font-medium text-priority-high-text">
       <StatusIcon status="BLOCKED" />
-      Blocked
+      {t('status.blocked')}
     </span>
   )
 }
 
 // Card layout from Figma page 08, Board (324:778): title, due line, blocked pill,
-// then priority on the left and assignees on the right (with the actions button on touch screens).
+// then priority on the start and assignees on the end (with the actions button on touch screens).
 // Done cards sit flatter so the work still open stands out (B3).
 export function TaskCardBody({
   task,
@@ -31,12 +33,15 @@ export function TaskCardBody({
   onReorder,
   canMoveUp = false,
   canMoveDown = false,
-  upLabel = 'Move up',
-  downLabel = 'Move down',
+  upLabel,
+  downLabel,
   isOverlay = false,
   quiet = false,
 }) {
+  const { t } = useTranslation('workspace')
   const lanes = useBoardLanes()
+  const resolvedUpLabel = upLabel ?? t('board.moveUp')
+  const resolvedDownLabel = downLabel ?? t('board.moveDown')
   // A card that has just been flagged gives one soft pulse on its red edge (not on page load).
   const wasBlocked = useRef(task.isBlocked)
   const [pulse, setPulse] = useState(false)
@@ -53,7 +58,7 @@ export function TaskCardBody({
       className={`group relative flex flex-col items-start gap-2 rounded-[var(--radius-card)] border border-line p-3 ${quiet ? 'bg-surface' : 'bg-white'} ${
         pulse ? 'blocked-pulse' : ''
       } ${
-        task.isBlocked ? 'border-l-4 border-l-blocked' : ''
+        task.isBlocked ? 'border-s-4 border-s-blocked' : ''
       } ${
         isOverlay
           ? 'shadow-[0_12px_24px_rgba(48,65,54,0.16)]'
@@ -66,9 +71,9 @@ export function TaskCardBody({
           <button
             type="button"
             onClick={() => onOpen(task.id)}
-            className="-my-0.5 line-clamp-2 w-full py-0.5 text-left text-sm leading-[21px] text-body"
+            className="-my-0.5 line-clamp-2 w-full py-0.5 text-start text-sm leading-[21px] text-body"
           >
-            {task.title}
+            <bdi>{task.title}</bdi>
           </button>
         </h3>
         {due && (
@@ -84,26 +89,26 @@ export function TaskCardBody({
         <div className="flex items-center gap-1.5">
           <AvatarStack users={assignees} />
           {isOverlay ? (
-            <span aria-hidden="true" className="inline-flex size-11 items-center lg:size-8 justify-center rounded-lg border border-line bg-white text-heading [@media(hover:hover)_and_(pointer:fine)]:absolute [@media(hover:hover)_and_(pointer:fine)]:top-2 [@media(hover:hover)_and_(pointer:fine)]:right-2">
+            <span aria-hidden="true" className="inline-flex size-11 items-center lg:size-8 justify-center rounded-lg border border-line bg-white text-heading [@media(hover:hover)_and_(pointer:fine)]:absolute [@media(hover:hover)_and_(pointer:fine)]:top-2 [@media(hover:hover)_and_(pointer:fine)]:end-2">
               <MoreIcon />
             </span>
           ) : (
-            // B1: with a mouse the menu button appears on hover or focus, in the card's top-right corner,
-            // so the avatars keep the right edge; touch screens always show it next to the avatars.
-            <span className="[@media(hover:hover)_and_(pointer:fine)]:absolute [@media(hover:hover)_and_(pointer:fine)]:top-2 [@media(hover:hover)_and_(pointer:fine)]:right-2 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100">
+            // B1: with a mouse the menu button appears on hover or focus, in the card's top-end corner,
+            // so the avatars keep the end edge; touch screens always show it next to the avatars.
+            <span className="[@media(hover:hover)_and_(pointer:fine)]:absolute [@media(hover:hover)_and_(pointer:fine)]:top-2 [@media(hover:hover)_and_(pointer:fine)]:end-2 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 [@media(hover:hover)_and_(pointer:fine)]:group-focus-within:opacity-100">
               <Menu
-                label={`More actions for ${task.title}`}
+                label={t('board.moreActionsFor', { title: task.title })}
                 buttonContent={<MoreIcon />}
                 buttonClassName="inline-flex size-11 shrink-0 lg:size-8 items-center justify-center rounded-lg border border-line bg-white text-heading hover:bg-surface"
                 items={[
                   ...(task.permissions.canMove && onReorder && canMoveUp
-                    ? [{ key: 'up', label: upLabel, onSelect: () => onReorder(task, -1) }]
+                    ? [{ key: 'up', label: resolvedUpLabel, onSelect: () => onReorder(task, -1) }]
                     : []),
                   ...(task.permissions.canMove && onReorder && canMoveDown
-                    ? [{ key: 'down', label: downLabel, onSelect: () => onReorder(task, 1) }]
+                    ? [{ key: 'down', label: resolvedDownLabel, onSelect: () => onReorder(task, 1) }]
                     : []),
                   ...(task.permissions.canMove ? moveMenuItems(task, onMove, { lanes }) : []),
-                  { key: 'open', label: 'Open task details', onSelect: () => onOpen(task.id) },
+                  { key: 'open', label: t('board.openTaskDetails'), onSelect: () => onOpen(task.id) },
                 ]}
               />
             </span>

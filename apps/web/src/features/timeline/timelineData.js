@@ -1,10 +1,11 @@
-import { dateFromToday } from '../../lib/domain.js'
+import i18n, { getLocale } from '../../i18n/index.js'
+import { dateFromToday, formatDueDate, statusLabel } from '../../lib/domain.js'
+import { dateLocale, formatMonthShort } from '../../lib/format.js'
 
-// US-29: turns the project's phases and the board's tasks into what the Timeline draws.
+// US-29: turns the board's dated tasks into what the Timeline draws.
 // Dates are calendar days (YYYY-MM-DD), compared as whole days so nothing shifts by a time zone.
 
 const DAY_MS = 86_400_000
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 export function dayNumber(dateKey) {
@@ -27,15 +28,12 @@ function monthEnd(dateKey) {
 
 export function monthHeading(dateKey) {
   const [year, month] = dateKey.split('-').map(Number)
+  if (getLocale() === 'ar') {
+    return new Intl.DateTimeFormat(dateLocale('ar'), { month: 'long', year: 'numeric' }).format(
+      new Date(year, month - 1, 1),
+    )
+  }
   return `${MONTH_NAMES[month - 1]} ${year}`
-}
-
-// "1 Oct to 21 Nov 2026", or "1 Oct 2026 to 5 Jan 2027" across a year end.
-export function formatRange(startDate, endDate) {
-  const [startYear, startMonth, startDay] = startDate.split('-').map(Number)
-  const [endYear, endMonth, endDay] = endDate.split('-').map(Number)
-  const start = `${startDay} ${MONTHS[startMonth - 1]}${startYear === endYear ? '' : ` ${startYear}`}`
-  return `${start} to ${endDay} ${MONTHS[endMonth - 1]} ${endYear}`
 }
 
 export function isOverdue(task, today) {
@@ -46,25 +44,15 @@ function byDueDate(a, b) {
   return a.dueDate.localeCompare(b.dueDate) || a.title.localeCompare(b.title)
 }
 
-// Groups of { phase, tasks }: phases in date order, each with its dated tasks, then "No phase"
-// for dated tasks without one (or whose phase was deleted). Tasks without a due date are left out
-// of the timeline (US-29 AC2) and only counted, so the page can say how many are hidden.
-export function buildTimeline({ phases = [], tasks = [], now = new Date() }) {
+// The dated tasks in due date order. Tasks without a due date are left out of the timeline
+// (US-29 AC2) and only counted, so the page can say how many are hidden.
+export function buildTimeline({ tasks = [], now = new Date() }) {
   const today = dateFromToday(0, now)
-  const orderedPhases = [...phases].sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name))
-  const phaseIds = new Set(orderedPhases.map((phase) => phase.id))
-  const dated = tasks.filter((task) => task.dueDate)
+  const dated = tasks.filter((task) => task.dueDate).sort(byDueDate)
   const undatedCount = tasks.length - dated.length
 
-  const groups = orderedPhases.map((phase) => ({
-    phase,
-    tasks: dated.filter((task) => task.phaseId === phase.id).sort(byDueDate),
-  }))
-  const loose = dated.filter((task) => !task.phaseId || !phaseIds.has(task.phaseId)).sort(byDueDate)
-  if (loose.length) groups.push({ phase: null, tasks: loose })
-
-  // The range covers every phase, every dated task and today, widened to whole months.
-  const keys = [today, ...orderedPhases.flatMap((phase) => [phase.startDate, phase.endDate]), ...dated.map((task) => task.dueDate)]
+  // The range covers every dated task and today, widened to whole months.
+  const keys = [today, ...dated.map((task) => task.dueDate)]
   const first = keys.reduce((min, key) => (key < min ? key : min))
   const last = keys.reduce((max, key) => (key > max ? key : max))
   const start = monthStart(first)
@@ -79,7 +67,7 @@ export function buildTimeline({ phases = [], tasks = [], now = new Date() }) {
     const days = dayNumber(monthEnd(key)) - dayNumber(key) + 1
     months.push({
       key: key.slice(0, 7),
-      label: MONTHS[month - 1],
+      label: formatMonthShort(new Date(year, month - 1, 1)),
       year: month === 1 || months.length === 0 ? year : null,
       left: (from / totalDays) * 100,
       width: (days / totalDays) * 100,
@@ -88,33 +76,24 @@ export function buildTimeline({ phases = [], tasks = [], now = new Date() }) {
 
   return {
     today,
-    groups,
+    tasks: dated,
     undatedCount,
     datedCount: dated.length,
     months,
-    isEmpty: orderedPhases.length === 0 && dated.length === 0,
-    // Left edge of a day as a percentage of the track; `middle` puts a marker in the day's centre.
+    isEmpty: dated.length === 0,
+    // Start edge of a day as a percentage of the track; `middle` puts a marker in the day's centre.
     position: (dateKey, { middle = false } = {}) => ((dayNumber(dateKey) - startDay + (middle ? 0.5 : 0)) / totalDays) * 100,
     span: (startDate, endDate) => ((dayNumber(endDate) - dayNumber(startDate) + 1) / totalDays) * 100,
   }
 }
 
-// The list view: phases (on their start date) and dated tasks in one date order, with today's
-// place marked, grouped by month. A phase comes before tasks due the same day.
-export function timelineList({ phases = [], tasks = [], now = new Date() }) {
+// The list view: dated tasks in date order, with today's place marked, grouped by month.
+export function timelineList({ tasks = [], now = new Date() }) {
   const today = dateFromToday(0, now)
-  const phaseNames = new Map(phases.map((phase) => [phase.id, phase.name]))
-  const items = [
-    ...phases.map((phase) => ({ kind: 'phase', id: phase.id, date: phase.startDate, phase })),
-    ...tasks
-      .filter((task) => task.dueDate)
-      .map((task) => ({ kind: 'task', id: task.id, date: task.dueDate, task, phaseName: phaseNames.get(task.phaseId) ?? null })),
-  ].sort(
-    (a, b) =>
-      a.date.localeCompare(b.date) ||
-      (a.kind === b.kind ? 0 : a.kind === 'phase' ? -1 : 1) ||
-      (a.phase?.name ?? a.task.title).localeCompare(b.phase?.name ?? b.task.title),
-  )
+  const items = tasks
+    .filter((task) => task.dueDate)
+    .sort(byDueDate)
+    .map((task) => ({ kind: 'task', id: task.id, date: task.dueDate, task }))
 
   // Today goes before the first item dated after it, so items due today stay above the line.
   const withToday = []
@@ -137,12 +116,14 @@ export function timelineList({ phases = [], tasks = [], now = new Date() }) {
   return months
 }
 
-// For the Overview: the phase running today, or else the next one to start.
-export function currentPhase(phases = [], now = new Date()) {
-  const today = dateFromToday(0, now)
-  const ordered = [...phases].sort((a, b) => a.startDate.localeCompare(b.startDate))
-  const running = ordered.find((phase) => phase.startDate <= today && phase.endDate >= today)
-  if (running) return { phase: running, state: 'now' }
-  const next = ordered.find((phase) => phase.startDate > today)
-  return next ? { phase: next, state: 'next' } : null
+// The accessible name of a task on the Timeline and the Overview.
+export function taskLabel(task, today) {
+  const late = isOverdue(task, today)
+  return i18n.t('features:timeline.taskAria', {
+    title: task.title,
+    date: formatDueDate(task.dueDate),
+    status: statusLabel(task.status),
+    blocked: task.isBlocked ? i18n.t('features:timeline.blockedAria') : '',
+    overdue: late ? i18n.t('features:timeline.overdueAria') : '',
+  })
 }

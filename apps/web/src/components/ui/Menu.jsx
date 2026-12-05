@@ -93,7 +93,7 @@ export default function Menu({ label, buttonContent, buttonClassName = '', items
           onKeyDown={onKeyDown}
           onPointerDown={(event) => event.stopPropagation()}
           className={`absolute z-30 ${up ? 'bottom-full mb-1.5' : 'mt-1.5'} rounded-xl border border-line bg-white p-2 shadow-[0_12px_24px_rgba(38,54,41,0.16)] ${listClassName} ${
-            align === 'right' ? 'right-0' : 'left-0'
+            align === 'right' ? 'end-0' : 'start-0'
           }`}
         >
           {items.map((item) =>
@@ -116,7 +116,7 @@ export default function Menu({ label, buttonContent, buttonClassName = '', items
                     close()
                     item.onSelect()
                   }}
-                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm hover:bg-surface focus:bg-surface disabled:cursor-default disabled:text-muted ${
+                  className={`flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2.5 text-start text-sm hover:bg-surface focus:bg-surface disabled:cursor-default disabled:text-muted ${
                     item.danger ? 'text-blocked' : 'text-body'
                   } ${item.current ? 'bg-nav-active font-medium' : ''}`}
                 >

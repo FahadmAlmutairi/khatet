@@ -4,8 +4,13 @@ import StatusIcon from '../../components/StatusIcon.jsx'
 import Button from '../../components/ui/Button.jsx'
 import Dialog, { MobileBackBar } from '../../components/ui/Dialog.jsx'
 import Menu from '../../components/ui/Menu.jsx'
+import i18n from '../../i18n/index.js'
 
-// Design prototype for the new US-20: editable board columns.
+// The column words, in the reader's language (US-20).
+export const tc = (key, opts) => i18n.t(`workspace:board.columns.${key}`, opts)
+const common = (key) => i18n.t(`common:actions.${key}`)
+
+// US-20: editable board columns.
 // Built-in columns keep their shape-coded icon; added columns get a coloured ring and a colour the owner picks.
 export const COLUMN_COLOURS = [
   { value: 'blue', label: 'Blue', bar: '#6a95d6', ink: '#2a5596' },
@@ -69,14 +74,14 @@ export function LookPicker({ icon, colour, onChange, onDone }) {
     <div className="flex flex-col gap-3">
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted" id="look-icons">
-          Icon
+          {tc('icon')}
         </p>
         <div ref={gridRef} role="group" aria-labelledby="look-icons" onKeyDown={onGridKey} className="grid grid-cols-6 gap-1">
           {COLUMN_ICONS.map((item) => (
             <button
               key={item.value}
               type="button"
-              aria-label={item.label}
+              aria-label={tc(`icons.${item.value}`)}
               aria-pressed={item.value === icon}
               onClick={() => onChange({ icon: item.value })}
               className={`inline-flex size-9 items-center justify-center rounded-lg ${
@@ -90,14 +95,14 @@ export function LookPicker({ icon, colour, onChange, onDone }) {
       </div>
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted" id="look-colours">
-          Colour
+          {tc('colour')}
         </p>
         <div role="group" aria-labelledby="look-colours" className="flex gap-1">
           {COLUMN_COLOURS.map((item) => (
             <button
               key={item.value}
               type="button"
-              aria-label={item.label}
+              aria-label={tc(`colours.${item.value}`)}
               aria-pressed={item.value === colour}
               onClick={() => onChange({ colour: item.value })}
               className="inline-flex size-9 items-center justify-center rounded-full hover:bg-surface"
@@ -163,7 +168,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
     ref.current?.select()
   }, [])
   const trimmed = name.trim()
-  const problem = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
+  const problem = !trimmed ? tc('nameRequired') : taken(trimmed, column.value) ? tc('nameTaken') : ''
   const error = !trimmed && !tried ? '' : problem
   return (
     <form
@@ -182,7 +187,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
       }}
     >
       <div
-        className={`-mx-1.5 -my-1 flex h-8 items-center gap-1.5 rounded-lg bg-white pr-0.5 pl-1.5 shadow-[0_1px_3px_rgba(38,54,41,0.08)] ring-1 focus-within:ring-2 ${
+        className={`-mx-1.5 -my-1 flex h-8 items-center gap-1.5 rounded-lg bg-white pe-0.5 ps-1.5 shadow-[0_1px_3px_rgba(38,54,41,0.08)] ring-1 focus-within:ring-2 ${
           error ? 'ring-blocked' : 'ring-line focus-within:ring-action'
         }`}
       >
@@ -191,16 +196,16 @@ export function RenameField({ column, onSave, onCancel, taken }) {
         ) : (
           <button
             type="button"
-            aria-label="Choose icon and colour"
+            aria-label={tc('chooseLook')}
             aria-expanded={picking}
             onClick={() => setPicking((value) => !value)}
-            className={`-ml-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-surface ${picking ? 'bg-nav-active' : ''}`}
+            className={`-ms-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md hover:bg-surface ${picking ? 'bg-nav-active' : ''}`}
           >
             <ColumnGlyph icon={look.icon} colour={look.colour} size={14} />
           </button>
         )}
         <label htmlFor={id} className="sr-only">
-          Column name
+          {tc('name')}
         </label>
         <input
           ref={ref}
@@ -208,7 +213,7 @@ export function RenameField({ column, onSave, onCancel, taken }) {
           value={name}
           maxLength={NAME_LIMIT}
           onChange={(event) => setName(event.target.value)}
-          placeholder="Column name"
+          placeholder={tc('name')}
           aria-invalid={error ? 'true' : undefined}
           aria-describedby={`${id}-hint`}
           className="h-full min-w-0 flex-1 bg-transparent text-sm leading-[21px] text-body outline-none focus:outline-none"
@@ -219,25 +224,25 @@ export function RenameField({ column, onSave, onCancel, taken }) {
           </span>
         )}
         <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-line" />
-        <button type="submit" aria-label="Save name" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-action hover:bg-nav-active">
+        <button type="submit" aria-label={tc('saveName')} className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-action hover:bg-nav-active">
           <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
             <path d="m3 7.2 2.6 2.6L11 4.3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
-        <button type="button" onClick={onCancel} aria-label="Cancel renaming" className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-heading">
+        <button type="button" onClick={onCancel} aria-label={tc('cancelRename')} className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-heading">
           <CloseIcon size={13} />
         </button>
       </div>
       <p id={`${id}-hint`} className="sr-only">
-        Enter saves, Escape cancels.
+        {tc('renameHint')}
       </p>
       {picking && (
-        <div className="absolute top-full left-0 z-20 mt-2.5 -ml-1.5 w-[252px] rounded-xl border border-line bg-white p-3 shadow-[0_12px_24px_rgba(38,54,41,0.16)]">
+        <div className="absolute top-full start-0 z-20 mt-2.5 -ms-1.5 w-[252px] rounded-xl border border-line bg-white p-3 shadow-[0_12px_24px_rgba(38,54,41,0.16)]">
           <LookPicker icon={look.icon} colour={look.colour} onChange={(patch) => setLook((value) => ({ ...value, ...patch }))} onDone />
         </div>
       )}
       {error && (
-        <p role="alert" className="absolute top-full left-0 z-10 mt-2.5 -ml-1.5 whitespace-nowrap rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
+        <p role="alert" className="absolute top-full start-0 z-10 mt-2.5 -ms-1.5 whitespace-nowrap rounded-md bg-blocked px-2 py-1 text-xs font-medium text-white shadow-md">
           {error}
         </p>
       )}
@@ -245,68 +250,27 @@ export function RenameField({ column, onSave, onCancel, taken }) {
   )
 }
 
-// Confirm before a column with tasks is deleted, and say where its tasks go.
-export function DeleteColumnDialog({ column, columns, count, onClose, onConfirm }) {
-  const others = columns.filter((item) => item.value !== column?.value)
-  const index = columns.findIndex((item) => item.value === column?.value)
-  const fallback = columns[index - 1]?.value ?? others[0]?.value
-  const [target, setTarget] = useState(fallback)
-  const selectId = useId()
-  useEffect(() => setTarget(fallback), [fallback])
+// Confirm before an empty column is deleted. A column with tasks cannot be deleted: the board
+// says so instead and no task moves (US-20).
+export function DeleteColumnDialog({ column, onClose, onConfirm }) {
   if (!column) return null
-  const targetLabel = others.find((item) => item.value === target)?.label
   return (
     <Dialog
       open={Boolean(column)}
       onClose={onClose}
-      title={`Delete the ${column.label} column?`}
+      title={tc('deleteTitle', { name: column.label })}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} className="max-sm:basis-full">
-            Keep column
+            {tc('keep')}
           </Button>
-          <Button variant="danger" onClick={() => onConfirm(column, target)} className="max-sm:basis-full">
-            {count ? `Delete and move ${count} ${count === 1 ? 'task' : 'tasks'}` : 'Delete column'}
+          <Button variant="danger" onClick={() => onConfirm(column)} className="max-sm:basis-full">
+            {tc('delete')}
           </Button>
         </>
       }
     >
-      {count ? (
-        <div className="flex flex-col gap-4">
-          <p className="text-base text-body">
-            {column.label} has {count} {count === 1 ? 'task' : 'tasks'}. Choose the column {count === 1 ? 'it moves' : 'they move'} to before the column is deleted.
-          </p>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor={selectId} className="text-sm font-medium text-body">
-              Move the {count} {count === 1 ? 'task' : 'tasks'} to
-            </label>
-            <div className="relative">
-              <select
-                id={selectId}
-                value={target}
-                onChange={(event) => setTarget(event.target.value)}
-                className="min-h-11 w-full appearance-none rounded-lg border border-input bg-white pr-10 pl-3 text-base text-body sm:text-sm"
-              >
-                {others.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-muted">
-                <ChevronIcon direction="down" size={14} />
-              </span>
-            </div>
-          </div>
-          <ul className="flex flex-col gap-1.5 rounded-[10px] bg-surface p-3 text-sm leading-5 text-muted">
-            <li>The tasks keep their details, assignees, dates and chat references.</li>
-            <li>They go to the end of {targetLabel}, in the order they had here.</li>
-            <li>The project log records the change, and Undo brings the column back.</li>
-          </ul>
-        </div>
-      ) : (
-        <p className="text-base text-body">{column.label} is empty. The columns after it move over to fill its place.</p>
-      )}
+      <p className="text-base text-body">{tc('deleteBody', { name: column.label })}</p>
     </Dialog>
   )
 }
@@ -335,13 +299,13 @@ function LockedNote({ children }) {
 function FixedColumnRow({ column, note, count, error, onRename }) {
   const id = `col-${column.value}`
   return (
-    <li className="flex items-center gap-1 rounded-[12px] border border-line bg-surface py-1.5 pr-3 pl-1 sm:gap-2">
+    <li className="flex items-center gap-1 rounded-[12px] border border-line bg-surface py-1.5 pe-3 ps-1 sm:gap-2">
       <span className="inline-flex size-11 shrink-0 items-center justify-center sm:size-9">
         <ColumnIcon column={column} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <label htmlFor={id} className="sr-only">
-          Name of the {column.value === 'DONE' ? 'last' : 'first'} column
+          {column.value === 'DONE' ? tc('lastName') : tc('firstName')}
         </label>
         <input
           id={id}
@@ -359,8 +323,8 @@ function FixedColumnRow({ column, note, count, error, onRename }) {
           <LockedNote>{note}</LockedNote>
         </span>
       </div>
-      <span className="hidden w-14 shrink-0 text-right text-xs text-muted sm:inline">
-        {count} {count === 1 ? 'task' : 'tasks'}
+      <span className="hidden w-14 shrink-0 text-end text-xs text-muted sm:inline">
+        {tc('taskCount', { count })}
       </span>
     </li>
   )
@@ -393,8 +357,8 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
   const named = [...columns, { value: 'BACKLOG', label: backlogName }]
   function problemFor(value, label) {
     const name = label.trim().toLowerCase()
-    if (!name) return 'Enter a name.'
-    if (named.some((item) => item.value !== value && item.label.trim().toLowerCase() === name)) return 'A column already has this name.'
+    if (!name) return tc('nameRequired')
+    if (named.some((item) => item.value !== value && item.label.trim().toLowerCase() === name)) return tc('nameTaken')
     return ''
   }
   const errorFor = (value, label) => (tried ? problemFor(value, label) : '')
@@ -429,13 +393,13 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
       const next = [...list]
       const [item] = next.splice(index, 1)
       next.splice(to, 0, item)
-      setAnnounce(`${item.label} moved to position ${to + 1} of ${list.length}.`)
+      setAnnounce(tc('movedAnnounce', { name: item.label, position: to + 1, total: list.length }))
       return next
     })
   }
   function add() {
     setColumns((list) => {
-      const column = { value: `c-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(list) }
+      const column = { value: `c-${Date.now()}`, label: tc('newColumn'), builtIn: false, fresh: true, ...autoLook(list) }
       return [...list.slice(0, -1), column, list.at(-1)]
     })
   }
@@ -452,30 +416,30 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
   )
   return (
     <Dialog open={open} onClose={onClose} variant="page" width={620} labelledBy="edit-columns-title">
-      <MobileBackBar label="Board" onBack={onClose} title="Columns" />
+      <MobileBackBar label={i18n.t('workspace:board.title')} onBack={onClose} title={tc('mobileTitle')} />
       <div className="flex flex-col gap-5 px-4 pt-4 pb-6 sm:px-6 sm:pt-6">
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h2 id="edit-columns-title" className="text-xl font-semibold text-heading max-sm:sr-only">
-              Edit board columns
+              {tc('dialogTitle')}
             </h2>
             <p className="text-sm leading-5 text-muted">
-              Every member sees these columns. Renaming or moving a column keeps its tasks where they are.
+              {tc('dialogIntro')}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="-mt-2 -mr-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-heading hover:bg-surface max-sm:hidden">
+          <button type="button" onClick={onClose} aria-label={common('close')} className="-mt-2 -me-2 inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-heading hover:bg-surface max-sm:hidden">
             <CloseIcon />
           </button>
         </div>
 
-        <ol aria-label="Board columns, in order" className="flex flex-col gap-2">
-          {first && fixedRow(first, 'Always first. New tasks start here.')}
+        <ol aria-label={tc('listLabel')} className="flex flex-col gap-2">
+          {first && fixedRow(first, tc('firstNote'))}
           {middle.map((column, index) => {
             const count = counts[column.value] ?? 0
             return (
               <li
                 key={column.value}
-                className={`flex items-center gap-1 rounded-[12px] border bg-white py-1.5 pr-1.5 pl-1 sm:gap-2 ${column.fresh ? 'border-action shadow-[0_0_0_3px_var(--color-nav-active)]' : 'border-line'}`}
+                className={`flex items-center gap-1 rounded-[12px] border bg-white py-1.5 pe-1.5 ps-1 sm:gap-2 ${column.fresh ? 'border-action shadow-[0_0_0_3px_var(--color-nav-active)]' : 'border-line'}`}
               >
                 {column.builtIn ? (
                   <span className="inline-flex size-11 shrink-0 items-center justify-center sm:size-9">
@@ -483,16 +447,16 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                   </span>
                 ) : (
                   <Menu
-                    label={`Colour for ${column.label}: ${colourOf(column.colour).label}`}
+                    label={tc('colourFor', { name: column.label, colour: tc(`colours.${colourOf(column.colour).value}`) })}
                     align="left"
                     listClassName="min-w-44"
                     buttonClassName="inline-flex size-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface sm:size-9"
                     buttonContent={<span className="size-4 rounded-full ring-2 ring-white ring-offset-0 outline outline-1 outline-line" style={{ background: colourOf(column.colour).bar }} />}
                     items={[
-                      { key: 'h', heading: 'Column colour' },
+                      { key: 'h', heading: tc('columnColour') },
                       ...COLUMN_COLOURS.map((colour) => ({
                         key: colour.value,
-                        label: colour.label,
+                        label: tc(`colours.${colour.value}`),
                         current: colour.value === column.colour,
                         icon: <span aria-hidden="true" className="size-3.5 rounded-full" style={{ background: colour.bar }} />,
                         onSelect: () => update(column.value, { colour: colour.value }),
@@ -502,7 +466,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                 )}
                 <div className="flex min-w-0 flex-1 flex-col">
                   <label htmlFor={`col-${column.value}`} className="sr-only">
-                    Name of column {index + 2}
+                    {tc('nameOf', { position: index + 2 })}
                   </label>
                   <input
                     id={`col-${column.value}`}
@@ -517,20 +481,20 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
                   />
                   <NameError id={`col-${column.value}-error`} message={errorFor(column.value, column.label)} />
                   <span className="px-2 text-xs leading-4 text-muted sm:hidden">
-                    {count} {count === 1 ? 'task' : 'tasks'}
+                    {tc('taskCount', { count })}
                   </span>
                 </div>
-                <span className="hidden w-14 shrink-0 text-right text-xs text-muted sm:inline">
-                  {count} {count === 1 ? 'task' : 'tasks'}
+                <span className="hidden w-14 shrink-0 text-end text-xs text-muted sm:inline">
+                  {tc('taskCount', { count })}
                 </span>
-                <RowButton label={`Move ${column.label} up`} onClick={() => move(column.value, -1)} disabled={index === 0}>
+                <RowButton label={tc('moveUp', { name: column.label })} onClick={() => move(column.value, -1)} disabled={index === 0}>
                   <ChevronIcon direction="up" />
                 </RowButton>
-                <RowButton label={`Move ${column.label} down`} onClick={() => move(column.value, 1)} disabled={index === middle.length - 1}>
+                <RowButton label={tc('moveDown', { name: column.label })} onClick={() => move(column.value, 1)} disabled={index === middle.length - 1}>
                   <ChevronIcon direction="down" />
                 </RowButton>
                 <RowButton
-                  label={`Delete ${column.label}`}
+                  label={tc('deleteNamed', { name: column.label })}
                   tone="danger"
                   onClick={() => {
                     if (count) onRequestDelete(column)
@@ -543,7 +507,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
               </li>
             )
           })}
-          {done && done !== first && fixedRow(done, 'Always last. Tasks here count as finished in progress and reports.')}
+          {done && done !== first && fixedRow(done, tc('lastNote'))}
         </ol>
 
         <div className="flex flex-col gap-1.5">
@@ -554,10 +518,10 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
             className="flex min-h-11 items-center justify-center gap-2 rounded-[12px] border border-dashed border-surface-supporting bg-white text-label font-medium text-heading hover:border-action hover:bg-nav-active disabled:cursor-not-allowed disabled:text-muted"
           >
             <PlusIcon />
-            Add column
+            {tc('add')}
           </button>
           <p className="text-center text-xs text-muted">
-            New columns go before {done?.label ?? 'Done'}. A board holds up to {MAX_COLUMNS} columns. Backlog is not counted.
+            {tc('limitNote', { done: done?.label ?? i18n.t('common:status.DONE'), max: MAX_COLUMNS })}
           </p>
         </div>
 
@@ -565,7 +529,7 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
           <StatusIcon status="BACKLOG" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <label htmlFor="col-BACKLOG" className="text-xs font-medium text-muted">
-              Backlog, kept under the board
+              {tc('backlogLabel')}
             </label>
             <input
               id="col-BACKLOG"
@@ -585,22 +549,20 @@ export function EditColumnsDialog({ open, onClose, columns: savedColumns, backlo
         </p>
         <DeleteColumnDialog
           column={confirming}
-          columns={columns}
-          count={0}
           onClose={() => setConfirming(null)}
           onConfirm={(column) => {
             setColumns((list) => list.filter((item) => item.value !== column.value))
             setConfirming(null)
-            setAnnounce(`${column.label} is deleted when you save the columns.`)
+            setAnnounce(tc('deletedOnSave', { name: column.label }))
           }}
         />
 
         <div className="flex flex-wrap justify-end gap-3 border-t border-line pt-4 max-sm:flex-col-reverse">
           <Button variant="secondary" onClick={onClose} fullOnPhone>
-            Cancel
+            {common('cancel')}
           </Button>
           <Button onClick={save} disabled={saving} fullOnPhone>
-            {saving ? 'Saving…' : 'Save columns'}
+            {saving ? common('saving') : tc('save')}
           </Button>
         </div>
       </div>
@@ -615,7 +577,7 @@ export function PhoneRenameDialog({ column, taken, onClose, onSave }) {
   const id = useId()
   const [tried, setTried] = useState(false)
   const trimmed = name.trim()
-  const problem = !trimmed ? 'Enter a name.' : taken(trimmed, column.value) ? 'A column already has this name.' : ''
+  const problem = !trimmed ? tc('nameRequired') : taken(trimmed, column.value) ? tc('nameTaken') : ''
   const error = !trimmed && !tried ? '' : problem
   const save = () => {
     setTried(true)
@@ -625,21 +587,21 @@ export function PhoneRenameDialog({ column, taken, onClose, onSave }) {
     <Dialog
       open
       onClose={onClose}
-      title={column.fresh ? 'Name the new column' : 'Rename column'}
+      title={column.fresh ? tc('nameNew') : tc('rename')}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} className="max-sm:basis-full">
-            Cancel
+            {common('cancel')}
           </Button>
           <Button onClick={save} className="max-sm:basis-full">
-            Save
+            {common('save')}
           </Button>
         </>
       }
     >
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-sm font-medium text-body">
-          Column name
+          {tc('name')}
         </label>
         <input
           id={id}
@@ -648,7 +610,7 @@ export function PhoneRenameDialog({ column, taken, onClose, onSave }) {
           maxLength={NAME_LIMIT}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => event.key === 'Enter' && save()}
-          placeholder="For example, Testing"
+          placeholder={tc('namePlaceholder')}
           aria-invalid={error ? 'true' : undefined}
           className="min-h-11 w-full rounded-lg border border-input bg-white px-3 text-base text-body aria-[invalid=true]:border-2 aria-[invalid=true]:border-blocked"
         />
