@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useNavigate, useOutletContext } from 'react-router'
 import { apiReady } from '../../api/config.js'
 import { errorMessage, fieldError } from '../../api/errors.js'
@@ -12,22 +13,23 @@ import { useToast } from '../../components/ui/toastContext.js'
 import { MAX_TEXT_LENGTH } from '../../lib/domain.js'
 
 export default function ProjectSettingsPage() {
+  const { t } = useTranslation(['workspace', 'common'])
   const { project } = useOutletContext()
   const updateProject = useUpdateProject(project.id)
   const formRef = useFocusFirstInvalid(updateProject.error)
   const toast = useToast()
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
-  useDocumentTitle('Project settings', project.name)
+  useDocumentTitle(t('workspace:projects.settingsTitle'), project.name)
 
   if (project.role !== 'OWNER' || !apiReady.projectSettings) {
     return (
       <section className="flex flex-col gap-3">
-        <h1 className="text-title font-bold text-body">Project settings</h1>
+        <h1 className="text-title font-bold text-body">{t('workspace:projects.settingsTitle')}</h1>
         <p className="text-muted">
           {project.role !== 'OWNER'
-            ? 'Only the project owner can change project settings.'
-            : 'Project settings are not available yet.'}
+            ? t('workspace:projects.settingsOwnerOnly')
+            : t('workspace:projects.settingsUnavailable')}
         </p>
       </section>
     )
@@ -44,7 +46,7 @@ export default function ProjectSettingsPage() {
         onSuccess: (savedProject) => {
           setName(savedProject.name)
           setDescription(savedProject.description ?? '')
-          toast('Project settings saved.')
+          toast(t('workspace:projects.settingsSaved'))
         },
       },
     )
@@ -52,10 +54,10 @@ export default function ProjectSettingsPage() {
 
   return (
     <section className="flex w-full max-w-2xl flex-col gap-6">
-      <h1 className="text-title font-bold text-body">Project settings</h1>
+      <h1 className="text-title font-bold text-body">{t('workspace:projects.settingsTitle')}</h1>
       <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-5 rounded-xl border border-line bg-white p-5 sm:p-6">
         <TextField
-          label="Project name"
+          label={t('workspace:projects.nameLabel')}
           required
           maxLength={200}
           value={name}
@@ -66,7 +68,7 @@ export default function ProjectSettingsPage() {
           error={nameError}
         />
         <TextArea
-          label="Description (optional)"
+          label={t('workspace:projects.descriptionLabel')}
           rows={4}
           maxLength={MAX_TEXT_LENGTH}
           value={description}
@@ -82,7 +84,7 @@ export default function ProjectSettingsPage() {
         )}
         <div className="flex justify-end">
           <Button type="submit" loading={updateProject.isPending} fullOnPhone>
-            Save changes
+            {t('common:actions.saveChanges')}
           </Button>
         </div>
       </form>
@@ -95,6 +97,7 @@ export default function ProjectSettingsPage() {
 // Archiving closes the board, chat and reports for everyone. The project log stays, so each
 // member can still see who did what under Settings > Archived projects.
 function ArchiveSection({ project }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const [confirming, setConfirming] = useState(false)
   const archive = useArchiveProject(project.id)
   const navigate = useNavigate()
@@ -109,35 +112,34 @@ function ArchiveSection({ project }) {
     archive.mutate(undefined, {
       onSuccess: () => {
         navigate('/projects')
-        toast(`${project.name} is archived. Its project log is in Settings.`)
+        toast(t('workspace:projects.archivedToast', { name: project.name }))
       },
     })
   }
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-body">Archive project</h2>
+      <h2 className="text-base font-semibold text-body">{t('workspace:projects.archiveTitle')}</h2>
       <p className="text-sm text-muted">
-        The board, chat and reports close for everyone. The project log stays, so you and every member can still see
-        who did what. Each person finds it in Settings, under Archived projects, and can delete it for themselves. You can restore the project from there.
+        {t('workspace:projects.archiveBody')}
       </p>
       <div>
         <Button variant="danger" onClick={() => setConfirming(true)} fullOnPhone>
-          Archive project
+          {t('workspace:projects.archiveTitle')}
         </Button>
       </div>
       <Dialog
         open={confirming}
         onClose={close}
-        title={`Archive ${project.name}?`}
-        description="Tasks, chat and reports can no longer be opened, and pending invitations are cancelled. Every member keeps the project log in Settings. You can restore the project from there, as long as you have not deleted it."
+        title={t('workspace:projects.archiveConfirmTitle', { name: project.name })}
+        description={t('workspace:projects.archiveConfirmBody')}
         footer={
           <>
             <Button variant="secondary" onClick={close}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
             <Button variant="danger" loading={archive.isPending} onClick={confirm}>
-              Archive project
+              {t('workspace:projects.archiveTitle')}
             </Button>
           </>
         }
@@ -151,6 +153,7 @@ function ArchiveSection({ project }) {
 // US-27: delete the project now, for everyone, without archiving it first. Unlike archiving,
 // the project log goes too, so the owner types the project name to confirm.
 function DeleteSection({ project }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const [confirming, setConfirming] = useState(false)
   const [typedName, setTypedName] = useState('')
   const remove = useDeleteProject(project.id)
@@ -170,42 +173,41 @@ function DeleteSection({ project }) {
     remove.mutate(undefined, {
       onSuccess: () => {
         navigate('/projects', { replace: true })
-        toast(`${project.name} is deleted.`)
+        toast(t('workspace:projects.deletedToast', { name: project.name }))
       },
     })
   }
 
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5 sm:p-6">
-      <h2 className="text-base font-semibold text-body">Delete project</h2>
+      <h2 className="text-base font-semibold text-body">{t('workspace:projects.deleteTitle')}</h2>
       <p className="text-sm text-muted">
-        Deletes the project for everyone right away: all tasks, chat messages, reports and the project log. This cannot be
-        undone. To keep the project log, archive the project instead.
+        {t('workspace:projects.deleteBody')}
       </p>
       <div>
         <Button variant="danger" onClick={() => setConfirming(true)} fullOnPhone>
-          Delete project
+          {t('workspace:projects.deleteTitle')}
         </Button>
       </div>
       <Dialog
         open={confirming}
         onClose={close}
-        title={`Delete ${project.name}?`}
-        description="All tasks, chat messages, reports and the project log will be deleted for every member. This cannot be undone."
+        title={t('workspace:projects.deleteConfirmTitle', { name: project.name })}
+        description={t('workspace:projects.deleteConfirmBody')}
         footer={
           <>
             <Button variant="secondary" onClick={close}>
-              Cancel
+              {t('common:actions.cancel')}
             </Button>
             <Button type="submit" form="delete-project-form" variant="danger" loading={remove.isPending} disabled={!nameMatches}>
-              Delete project
+              {t('workspace:projects.deleteTitle')}
             </Button>
           </>
         }
       >
         <form id="delete-project-form" onSubmit={confirm} noValidate className="flex flex-col gap-3">
           <TextField
-            label={`Type “${project.name}” to confirm`}
+            label={t('workspace:projects.deleteTypeLabel', { name: project.name })}
             value={typedName}
             autoComplete="off"
             onChange={(event) => {

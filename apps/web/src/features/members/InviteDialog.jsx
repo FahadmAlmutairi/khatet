@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { errorMessage, fieldError } from '../../api/errors.js'
 import { useInviteMember } from '../../api/hooks.js'
 import Button from '../../components/ui/Button.jsx'
@@ -10,7 +11,8 @@ import { useToast } from '../../components/ui/toastContext.js'
 // Figma: invite window 220:344. Opened from the Members page and from the board header,
 // so inviting takes 3 taps or fewer from the board on any screen (NFR-01).
 // US-07: the owner invites a registered user by username.
-export default function InviteDialog({ open, onClose, projectId, backLabel = 'Members' }) {
+export default function InviteDialog({ open, onClose, projectId, backLabel }) {
+  const { t } = useTranslation(['features', 'common'])
   const invite = useInviteMember(projectId)
   const formRef = useFocusFirstInvalid(invite.error)
   const toast = useToast()
@@ -27,7 +29,7 @@ export default function InviteDialog({ open, onClose, projectId, backLabel = 'Me
     event.preventDefault()
     invite.mutate(username, {
       onSuccess: (invitation) => {
-        toast(`Invitation sent to ${invitation.username}.`)
+        toast(t('features:members.invitationSentToast', { username: invitation.username }))
         close()
       },
     })
@@ -38,16 +40,16 @@ export default function InviteDialog({ open, onClose, projectId, backLabel = 'Me
 
   return (
     <Dialog open={open} onClose={close} variant="page" width={560} labelledBy={`${id}-title`}>
-      <MobileBackBar label={backLabel} onBack={close} />
+      <MobileBackBar label={backLabel ?? t('features:members.title')} onBack={close} />
       <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-[18px] px-5 pt-3 pb-6 sm:px-7 sm:pt-7 sm:pb-6">
         <div className="flex flex-col gap-1.5">
           <h2 id={`${id}-title`} className="text-[26px] leading-8 font-bold text-body">
-            Invite a team member
+            {t('features:members.inviteTitle')}
           </h2>
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-username`} className="text-xs leading-4 font-semibold text-body">
-            Username
+            {t('features:members.inviteUsername')}
             <span aria-hidden="true" className="text-blocked">
               {' '}
               *
@@ -56,12 +58,13 @@ export default function InviteDialog({ open, onClose, projectId, backLabel = 'Me
           </label>
           <input
             id={`${id}-username`}
+            dir="ltr"
             value={username}
             onChange={(event) => {
               setUsername(event.target.value)
               if (invite.isError) invite.reset()
             }}
-            placeholder="username"
+            placeholder={t('features:members.invitePlaceholder')}
             autoComplete="off"
             autoFocus
             aria-required="true"
@@ -76,10 +79,10 @@ export default function InviteDialog({ open, onClose, projectId, backLabel = 'Me
         )}
         <div className="flex items-center justify-end gap-2.5">
           <Button variant="secondary" onClick={close} className="max-sm:hidden">
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button type="submit" loading={invite.isPending} fullOnPhone>
-            Send invitation
+            {t('features:members.sendInvitation')}
           </Button>
         </div>
       </form>

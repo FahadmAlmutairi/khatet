@@ -19,18 +19,18 @@ export const useRealAuth = Boolean(apiUrl && supabaseUrl && supabaseKey) && env.
 //   The routes are on main (PR #28). Until OPENAI_API_KEY is on Render, Generate report shows
 //   'The AI report is not set up on this server yet.'
 // phases (US-20, Sprint 4, Mohammed): GET /api/projects/:projectId/phases and `phaseId` on each task
-//   (docs/api-contract.md, Phases and timeline). Until it ships, the Timeline shows dated tasks only.
+//   (docs/api-contract.md, Phases and timeline). Replaced by board columns on 1 Dec 2026; the Timeline no longer uses it.
 // reportSchedule (US-32, Sprint 4, Salman): GET and PATCH /api/projects/:projectId/report-schedule,
 //   `trigger` on reports and REPORT_READY notifications (docs/api-contract.md, Automatic reports).
-//   Until it ships, the Reports page hides the Automatic reports control.
+//   On since the backend was merged (PR #41, 4 Dec 2026). Set to false to hide the control.
 // timeline (US-29, Sprint 4): the Timeline page, its sidebar link and the Overview's Timeline card.
 //   Shown again on the live site after the Sprint 3 presentation (30 Nov 2026). Set to false to hide it.
 // boardColumns (US-20): GET/POST /api/projects/:projectId/columns, PATCH/DELETE /api/columns/:columnId,
 //   `columnId` on tasks and moves, and `backlogName` on projects (docs/api-contract.md, Board columns
 //   contract). Built with the routes on feat/board-columns. Set to false to show the four built-in
 //   columns without the column controls, for a server that does not have the routes.
-// imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. Off until the
-//   whole dialog is merged (the preview, confirm and result steps come after upload and mapping).
+// imports (US-33): POST /api/projects/:projectId/imports/preview and /imports/confirm. On since the
+//   whole dialog (upload, match columns, check rows, result) is merged. Set to false to hide it.
 export const apiReady = {
   chatSocket: true,
   memberRemoval: true,
@@ -38,20 +38,13 @@ export const apiReady = {
   aiReport: true,
   phases: false,
   timeline: true,
-  reportSchedule: false,
-  imports: false,
+  reportSchedule: true,
+  imports: true,
   boardColumns: true,
 }
 
 // US-31: the AI report page shows on sample data, and on the live site once its routes are ready.
 export const reportAvailable = apiReady.aiReport || !useRealAuth
-
-// US-29: phases on the Timeline, from sample data or once GET /phases is on the live API.
-export const phasesAvailable = apiReady.phases || !useRealAuth
-
-// US-20 frontend (Abdulaziz): turn on once Project settings has its Phases section (id="phases"),
-// so the Timeline's "Manage phases" link never opens a page without it.
-export const phaseSettingsReady = false
 
 // US-32: the Automatic reports control, on sample data or once the schedule routes are live.
 export const reportScheduleAvailable = reportAvailable && (apiReady.reportSchedule || !useRealAuth)

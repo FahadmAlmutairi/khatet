@@ -114,7 +114,7 @@ describe('project chat (US-24)', () => {
 })
 
 describe('task references in chat (US-25)', () => {
-  it('lists tasks after #, inserts the picked one and sends it as a link', async () => {
+  it('lists tasks after #, attaches the picked one above the input and sends it as a task card', async () => {
     resetMockServer({ signedInAs: 'u-fahad' })
     const user = userEvent.setup()
     const panel = await openChat(user)
@@ -124,11 +124,30 @@ describe('task references in chat (US-25)', () => {
     const list = within(panel).getByRole('listbox', { name: 'Tasks to mention' })
     expect(within(list).getAllByRole('option')).toHaveLength(1)
     await user.keyboard('{Enter}')
-    expect(box).toHaveValue('Look at #Fix CSV validation errors ')
+    expect(box).toHaveValue('Look at ')
+    expect(box).toHaveAttribute('placeholder', 'Add a message about this task...')
+    const preview = within(panel).getByLabelText('Referenced task')
+    expect(preview).toHaveTextContent('Referencing task')
+    expect(preview).toHaveTextContent('Fix CSV validation errors')
     await user.type(box, 'please{Enter}')
-    expect((await getMessages('p-khatet')).at(-1).text).toBe('Look at #[task:t-6] please')
+    expect((await getMessages('p-khatet')).at(-1).text).toBe('#[task:t-6] Look at please')
     expect(within(panel).queryByRole('listbox')).not.toBeInTheDocument()
+    expect(within(panel).queryByLabelText('Referenced task')).not.toBeInTheDocument()
     expect(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors, blocked' })).toBeInTheDocument()
+  })
+
+  it('lets the user remove an attached task reference before sending', async () => {
+    resetMockServer({ signedInAs: 'u-fahad' })
+    const user = userEvent.setup()
+    const panel = await openChat(user)
+    await within(panel).findByRole('log')
+    const box = within(panel).getByRole('textbox', { name: 'Message' })
+    await user.type(box, '#csv{Enter}')
+    expect(within(panel).getByLabelText('Referenced task')).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Remove' }))
+    expect(within(panel).queryByLabelText('Referenced task')).not.toBeInTheDocument()
+    expect(box).toHaveAttribute('placeholder', 'Message, # for a task, @ for a member')
+    expect(box).toHaveFocus()
   })
 
   it('moves through the list with the arrow keys and closes it with Esc, keeping the chat open', async () => {
@@ -147,18 +166,22 @@ describe('task references in chat (US-25)', () => {
     expect(screen.getByRole('complementary', { name: 'Project chat' })).toBeInTheDocument()
   })
 
-  it('opens the mentioned task from its chip', async () => {
+  it('opens the mentioned task from its card', async () => {
     resetMockServer({ signedInAs: 'u-fahad' })
     addSampleMessage('p-khatet', 'u-omar', 'Blocked on #[task:t-6] still')
     const user = userEvent.setup()
     const panel = await openChat(user)
-    await user.click(await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors, blocked' }))
+    const card = await within(panel).findByRole('button', { name: 'Open task Fix CSV validation errors, blocked' })
+    expect(card).toHaveTextContent('Task')
+    expect(card).toHaveTextContent('In Progress')
+    expect(card).toHaveTextContent('Assigned to')
+    await user.click(card)
     expect(await screen.findByRole('dialog', { name: 'Fix CSV validation errors' })).toBeInTheDocument()
   })
 
   it('shows a deleted task without a link', async () => {
     resetMockServer({ signedInAs: 'u-fahad' })
-    addSampleMessage('p-khatet', 'u-omar', 'This was #[task:t-gone] before')
+    addSampleMessage('p-khatet', 'u-omar', '#[task:t-gone] was here before')
     const user = userEvent.setup()
     const panel = await openChat(user)
     expect(await within(panel).findByText('Deleted task')).toBeInTheDocument()
@@ -174,9 +197,10 @@ describe('task references in chat (US-25)', () => {
     await user.type(box, 'See #hierarchy{Enter}')
     expect(within(panel).queryByRole('listbox')).not.toBeInTheDocument()
     await user.keyboard('{Enter}')
-    await waitFor(async () => expect((await getMessages('p-khatet')).at(-1).text).toBe('See #[task:t-8]'))
+    await waitFor(async () => expect((await getMessages('p-khatet')).at(-1).text).toBe('#[task:t-8] See'))
   })
-  it('opens the chat with the task from Reference in chat in task details', async () => {
+
+  it('opens the chat with the task attached from Reference in chat in task details', async () => {
     resetMockServer({ signedInAs: 'u-fahad' })
     const user = userEvent.setup()
     renderApp('/projects/p-khatet/board?task=t-6')
@@ -185,8 +209,11 @@ describe('task references in chat (US-25)', () => {
 
     const panel = await screen.findByRole('complementary', { name: 'Project chat' })
     expect(screen.queryByRole('dialog', { name: 'Fix CSV validation errors' })).not.toBeInTheDocument()
+    const preview = await within(panel).findByLabelText('Referenced task')
+    expect(preview).toHaveTextContent('Fix CSV validation errors')
     const box = within(panel).getByRole('textbox', { name: 'Message' })
-    await waitFor(() => expect(box).toHaveValue('#Fix CSV validation errors '))
+    expect(box).toHaveValue('')
+    expect(box).toHaveAttribute('placeholder', 'Add a message about this task...')
     expect(box).toHaveFocus()
     await user.type(box, 'is ready{Enter}')
     await waitFor(async () => expect((await getMessages('p-khatet')).at(-1).text).toBe('#[task:t-6] is ready'))

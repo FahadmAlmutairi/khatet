@@ -54,6 +54,7 @@ export function TextField({ label, required, hint, hintClassName, error, errorRo
     <FieldShell id={id} label={label} required={required} hint={hint} hintClassName={hintClassName} error={error} errorRole={errorRole}>
       <input
         id={id}
+        dir="auto"
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(id, hint, error)}
         aria-required={required || undefined}
@@ -70,6 +71,7 @@ export function TextArea({ label, required, hint, error, errorRole, rows = 3, cl
     <FieldShell id={id} label={label} required={required} hint={hint} error={error} errorRole={errorRole}>
       <textarea
         id={id}
+        dir="auto"
         rows={rows}
         aria-invalid={Boolean(error)}
         aria-describedby={describedBy(id, hint, error)}

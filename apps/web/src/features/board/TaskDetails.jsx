@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { errorMessage } from '../../api/errors.js'
 import { useDeleteTaskWithUndo, useTask, useUpdateTask } from '../../api/hooks.js'
 import { AvatarStack } from '../../components/Avatar.jsx'
@@ -29,12 +30,13 @@ const outlineButton =
   'inline-flex h-11 items-center justify-center rounded-control border border-line bg-white text-label font-medium text-heading hover:bg-surface lg:h-10'
 
 function TopBar({ eyebrow, children, onClose }) {
+  const { t } = useTranslation('common')
   return (
     <div className="flex items-center justify-between gap-3">
       <p className="min-w-0 truncate text-xs font-medium whitespace-pre text-muted">{eyebrow}</p>
       <div className="flex shrink-0 items-center gap-2">
         {children}
-        <button type="button" onClick={onClose} aria-label="Close" className={`${outlineButton} w-11 lg:w-10`}>
+        <button type="button" onClick={onClose} aria-label={t('actions.close')} className={`${outlineButton} w-11 lg:w-10`}>
           <CloseIcon />
         </button>
       </div>
@@ -45,8 +47,9 @@ function TopBar({ eyebrow, children, onClose }) {
 // US-16: the status pill is the control that changes the status.
 // US-20: the pill names the task's column on this board, which may be renamed or added.
 function StatusControl({ task, onMove }) {
+  const { t } = useTranslation('workspace')
   const lanes = useBoardLanes()
-  const lane = lanes.find((item) => item.value === laneOf(task))
+  const lane = lanes?.find((item) => item.value === laneOf(task))
   const label = lane?.label ?? statusLabel(task.status)
   const icon = lane ? <ColumnIcon column={lane} /> : <StatusIcon status={task.status} />
   const tone = STATUS_TONES[task.status]
@@ -60,7 +63,7 @@ function StatusControl({ task, onMove }) {
   }
   return (
     <Menu
-      label={`Status: ${label}. Change status`}
+      label={t('task.statusLabel', { status: label })}
       align="left"
       listClassName="w-[260px]"
       buttonContent={
@@ -70,8 +73,8 @@ function StatusControl({ task, onMove }) {
           <ChevronIcon direction="down" size={12} />
         </>
       }
-      buttonClassName={`inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-300 lg:h-9 ${tone}`}
-      items={moveMenuItems(task, onMove, { heading: 'Change status', note: true, lanes })}
+      buttonClassName={`inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium ring-2 ring-transparent transition-[box-shadow,filter] duration-150 hover:shadow-[0_2px_6px_rgba(38,54,41,0.16)] hover:ring-current/35 hover:brightness-[0.92] aria-expanded:ring-current/35 lg:h-9 ${tone}`}
+      items={moveMenuItems(task, onMove, { heading: t('board.changeStatus'), note: true, lanes })}
     />
   )
 }
@@ -87,6 +90,7 @@ function Detail({ label, children }) {
 
 // US-17: only an In Progress task can be flagged; it stays In Progress.
 function BlockedControl({ task }) {
+  const { t } = useTranslation('workspace')
   const updateTask = useUpdateTask()
   const toast = useToast()
   const [reason, setReason] = useState(task.blockedReason ?? '')
@@ -119,7 +123,7 @@ function BlockedControl({ task }) {
         onSuccess: () => {
           onSaved?.()
           if (quiet) return
-          const message = isBlocked ? 'The task is flagged as blocked.' : 'The blocked flag was removed.'
+          const message = isBlocked ? t('task.flaggedBlockedToast') : t('task.unflaggedBlockedToast')
           // Saving only the reason needs no Undo; turning the flag on or off does.
           if (before.isBlocked === isBlocked) return toast(message)
           toast(message, 'info', {
@@ -139,9 +143,9 @@ function BlockedControl({ task }) {
       <div className="flex items-center gap-3">
         <div className="flex flex-1 items-center gap-2">
           <p id={`${id}-label`} className="text-base font-medium text-body">
-            Blocked
+            {t('task.blockedLabel')}
           </p>
-          <InfoTip label="About Blocked">For a task in progress that can't move forward. The card shows a Blocked label.</InfoTip>
+          <InfoTip label={t('task.aboutBlocked')}>{t('task.aboutBlockedBody')}</InfoTip>
         </div>
         <button
           type="button"
@@ -157,7 +161,7 @@ function BlockedControl({ task }) {
             className={`relative h-[26px] w-11 rounded-full transition-colors ${task.isBlocked ? 'bg-action' : 'bg-[#c9cfc7]'}`}
           >
             <span
-              className={`absolute top-[3px] left-[3px] size-5 rounded-full bg-white transition-transform ${task.isBlocked ? 'translate-x-[18px]' : ''}`}
+              className={`absolute top-[3px] start-[3px] size-5 rounded-full bg-white transition-transform ${task.isBlocked ? 'translate-x-[18px] rtl:-translate-x-[18px]' : ''}`}
             />
           </span>
         </button>
@@ -171,10 +175,11 @@ function BlockedControl({ task }) {
           }}
         >
           <label htmlFor={`${id}-reason`} className="text-xs font-medium text-body">
-            Reason (optional)
+            {t('task.blockedReasonLabel')}
           </label>
           <input
             id={`${id}-reason`}
+            dir="auto"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             onBlur={(event) => {
@@ -191,7 +196,7 @@ function BlockedControl({ task }) {
             {savedReason && (
               <>
                 <SmallCheckIcon />
-                Saved
+                {t('task.savedIndicator')}
               </>
             )}
           </p>
@@ -202,6 +207,7 @@ function BlockedControl({ task }) {
 }
 
 function DeleteTaskDialog({ open, task, onCancel, onDeleted, projectId }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const deleteLater = useDeleteTaskWithUndo(projectId)
   const toast = useToast()
 
@@ -211,13 +217,13 @@ function DeleteTaskDialog({ open, task, onCancel, onDeleted, projectId }) {
     await fadeOutCard(task.id)?.finished.catch(() => {})
     rememberCardPositions()
     const pending = deleteLater(task)
-    toast(`“${task.title}” was deleted.`, 'info', {
+    toast(t('workspace:task.deletedToast', { title: task.title }), 'info', {
       onUndo: () => {
         rememberCardPositions()
         pending.restore()
       },
       onExpire: () =>
-        pending.commit().catch((error) => toast(`“${task.title}” could not be deleted. ${errorMessage(error)}`, 'error')),
+        pending.commit().catch((error) => toast(t('workspace:task.deleteFailedToast', { title: task.title, error: errorMessage(error) }), 'error')),
     })
   }
 
@@ -225,24 +231,25 @@ function DeleteTaskDialog({ open, task, onCancel, onDeleted, projectId }) {
     <Dialog
       open={open}
       onClose={onCancel}
-      title="Delete this task?"
+      title={t('workspace:task.deleteConfirmTitle')}
       footer={
         <>
           <Button variant="secondary" onClick={onCancel}>
-            Cancel
+            {t('common:actions.cancel')}
           </Button>
           <Button variant="danger" onClick={remove}>
-            Delete task
+            {t('workspace:task.deleteTask')}
           </Button>
         </>
       }
     >
-      <p className="text-base">“{task.title}” will be removed from the board for everyone in the project.</p>
+      <p className="text-base">{t('workspace:task.deleteConfirmBody', { title: task.title })}</p>
     </Dialog>
   )
 }
 
 function TaskView({ task, titleId, eyebrow, usernames, onClose, onEdit, onDelete, onMove, onReferenceInChat }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const { canEdit, canDelete } = task.permissions
   const assignees = task.assigneeIds.map((id) => ({ id, username: usernames.get(id) ?? 'unknown' }))
   const due = dueLine(task.dueDate, task.status) ?? { overdue: false }
@@ -255,50 +262,49 @@ function TaskView({ task, titleId, eyebrow, usernames, onClose, onEdit, onDelete
           <button type="button" onClick={() => onReferenceInChat(task)} className={`${outlineButton} gap-2 max-sm:w-11 sm:px-4`}>
             <ChatIcon />
             {/* Icon only on phones, so the top bar fits beside the close button. */}
-            <span className="max-sm:sr-only">Reference in chat</span>
+            <span className="max-sm:sr-only">{t('workspace:task.referenceInChat')}</span>
           </button>
         )}
         {canEdit && (
           <button type="button" onClick={onEdit} className={`${outlineButton} px-4`}>
-            Edit
+            {t('common:actions.edit')}
           </button>
         )}
         {canDelete && (
           <Menu
-            label="More actions"
+            label={t('workspace:task.moreActions')}
             buttonContent={<MoreIcon />}
             buttonClassName={`${outlineButton} w-11 lg:w-10`}
-            items={[{ key: 'delete', label: 'Delete task', danger: true, onSelect: onDelete }]}
+            items={[{ key: 'delete', label: t('workspace:task.deleteTask'), danger: true, onSelect: onDelete }]}
           />
         )}
       </TopBar>
 
       <div className="flex flex-col gap-3">
         <h2 id={titleId} className="text-xl leading-[26px] font-bold text-body sm:text-2xl sm:leading-[30px]">
-          {task.title}
+          <bdi>{task.title}</bdi>
         </h2>
         <div className="flex flex-wrap items-center gap-2">
           <StatusControl task={task} onMove={onMove} />
           {!canEdit && (
-            <StateBadge label="View only">You can view this task but not change it. Ask the project owner for edit access.</StateBadge>
+            <StateBadge label={t('workspace:board.viewOnly')}>{t('workspace:task.viewOnlyTaskHelp')}</StateBadge>
           )}
         </div>
       </div>
 
-
       <dl className="flex flex-col gap-4 rounded-card border border-line p-4 sm:flex-row sm:gap-6">
-        <Detail label="Assignees">
+        <Detail label={t('workspace:task.assigneesLabel')}>
           <AvatarStack users={assignees} />
-          <span className="min-w-0">{assignees.map((user) => `${user.username}`).join(', ')}</span>
+          <span className="min-w-0"><bdi>{assignees.map((user) => `${user.username}`).join(', ')}</bdi></span>
         </Detail>
-        <Detail label="Priority">{task.priority ? <PriorityBadge priority={task.priority} /> : 'No priority'}</Detail>
-        <Detail label="Due date">
+        <Detail label={t('workspace:task.priorityLabel')}>{task.priority ? <PriorityBadge priority={task.priority} /> : t('workspace:task.noPriority')}</Detail>
+        <Detail label={t('workspace:task.dueDateLabel')}>
           <span className={due.overdue ? 'inline-flex items-center gap-1 text-blocked' : ''}>
             {due.overdue && <OverdueIcon />}
             {/* One text run, so the date and "Overdue" stay on a line and wrap as words, not as columns. */}
             <span className="sm:whitespace-nowrap">
-              {task.dueDate ? formatDueDate(task.dueDate) : 'No due date'}
-              {due.overdue && <span className="font-medium whitespace-nowrap"> · Overdue</span>}
+              {task.dueDate ? formatDueDate(task.dueDate) : t('workspace:task.noDueDate')}
+              {due.overdue && <span className="font-medium whitespace-nowrap"> · {t('common:status.overdue')}</span>}
             </span>
           </span>
         </Detail>
@@ -312,7 +318,7 @@ function TaskView({ task, titleId, eyebrow, usernames, onClose, onEdit, onDelete
               <ErrorIcon />
             </span>
             <span>
-              <strong className="font-semibold">Blocked{task.blockedReason ? ':' : ''}</strong>
+              <strong className="font-semibold">{t('workspace:task.blockedLabel')}{task.blockedReason ? ':' : ''}</strong>
               {task.blockedReason ? ` ${task.blockedReason}` : ''}
             </span>
           </span>
@@ -320,8 +326,8 @@ function TaskView({ task, titleId, eyebrow, usernames, onClose, onEdit, onDelete
       )}
 
       <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium text-body">Description</h3>
-        <p className="text-sm leading-[21px] whitespace-pre-line text-muted">{task.description || 'No description yet.'}</p>
+        <h3 className="text-sm font-medium text-body">{t('workspace:task.descriptionLabel')}</h3>
+        <p className="text-sm leading-[21px] whitespace-pre-line text-muted"><bdi>{task.description || t('workspace:task.noDescription')}</bdi></p>
       </div>
 
       <TaskActivity task={task} />
@@ -330,6 +336,7 @@ function TaskView({ task, titleId, eyebrow, usernames, onClose, onEdit, onDelete
 }
 
 function TaskEditForm({ task, titleId, eyebrow, members, onClose, onDone, registerCloseGuard }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const updateTask = useUpdateTask()
   const toast = useToast()
   const [values, setValues] = useState(() => taskValues(task))
@@ -361,7 +368,7 @@ function TaskEditForm({ task, titleId, eyebrow, members, onClose, onDone, regist
       { taskId: task.id, patch: values },
       {
         onSuccess: () => {
-          toast('Your changes were saved.')
+          toast(t('workspace:task.savedToast'))
           onDone()
         },
       },
@@ -372,21 +379,21 @@ function TaskEditForm({ task, titleId, eyebrow, members, onClose, onDone, regist
     <form ref={formRef} onSubmit={submit} onKeyDown={submitOnCtrlEnter} noValidate className="flex flex-col gap-5">
       <TopBar eyebrow={eyebrow} onClose={() => leave(onClose)} />
       <h2 id={titleId} className="text-xl leading-[30px] font-bold text-body sm:text-2xl">
-        Edit task
+        {t('workspace:task.editTitle')}
       </h2>
       <TaskFields values={values} onChange={change} members={members} error={error} />
       {updateTask.isError && !updateTask.error.fieldErrors?.length && (
         <FieldError role="alert">{errorMessage(updateTask.error)}</FieldError>
       )}
       <div className="flex justify-end gap-3">
-        <p aria-hidden="true" className="mr-auto hidden self-center text-xs text-muted lg:block">
+        <p aria-hidden="true" className="me-auto hidden self-center text-xs text-muted lg:block">
           {SAVE_SHORTCUT_HINT}
         </p>
         <Button variant="secondary" onClick={() => leave(onDone)}>
-          Cancel
+          {t('common:actions.cancel')}
         </Button>
         <Button type="submit" aria-keyshortcuts="Control+Enter Meta+Enter" loading={updateTask.isPending}>
-          Save changes
+          {t('common:actions.saveChanges')}
         </Button>
       </div>
       <DiscardChangesDialog
@@ -403,19 +410,20 @@ function TaskEditForm({ task, titleId, eyebrow, members, onClose, onDone, regist
 }
 
 function TaskDetailsBody({ taskId, titleId, projectId, projectName, members, usernames, onClose, onMove, onReferenceInChat, registerCloseGuard }) {
+  const { t } = useTranslation('workspace')
   const task = useTask(taskId)
   const [mode, setMode] = useState('view')
   const data = task.data
 
-  if (task.isPending) return <LoadingState label="Loading task" />
+  if (task.isPending) return <LoadingState label={t('task.loading')} />
   if (task.isError) {
     return (
       <div className="flex flex-col gap-5">
-        <TopBar eyebrow={`${projectName}  /  Task`} onClose={onClose} />
+        <TopBar eyebrow={t('task.eyebrowTask', { project: projectName })} onClose={onClose} />
         <h2 id={titleId} className="sr-only">
-          Task details
+          {t('task.detailsSr')}
         </h2>
-        <ErrorState title="This task could not be opened" message={errorMessage(task.error)} />
+        <ErrorState title={t('task.openError')} message={errorMessage(task.error)} />
       </div>
     )
   }
@@ -426,7 +434,7 @@ function TaskDetailsBody({ taskId, titleId, projectId, projectName, members, use
         <TaskEditForm
           task={data}
           titleId={titleId}
-          eyebrow={`${projectName}  /  Edit task`}
+          eyebrow={t('task.eyebrowEdit', { project: projectName })}
           members={members}
           onClose={onClose}
           onDone={() => setMode('view')}
@@ -436,7 +444,7 @@ function TaskDetailsBody({ taskId, titleId, projectId, projectName, members, use
         <TaskView
           task={data}
           titleId={titleId}
-          eyebrow={`${projectName}  /  Task`}
+          eyebrow={t('task.eyebrowTask', { project: projectName })}
           usernames={usernames}
           onClose={onClose}
           onEdit={() => setMode('edit')}
@@ -457,7 +465,7 @@ function TaskDetailsBody({ taskId, titleId, projectId, projectName, members, use
 }
 
 // US-14, US-15, US-16, US-17 and US-18 in a centred mini page (Figma: Task Details / Modal).
-// The right side stays free for project chat. The body is keyed by task so a newly
+// The end side stays free for project chat. The body is keyed by task so a newly
 // opened task always starts in view mode.
 export default function TaskDetails({ taskId, onClose, ...props }) {
   const titleId = useId()

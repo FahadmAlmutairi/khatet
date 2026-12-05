@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation, useNavigate } from 'react-router'
 import { rememberReturnTo } from '../../api/returnTo.js'
 import { fieldError, errorMessage } from '../../api/errors.js'
@@ -10,6 +11,7 @@ import AuthLayout from './AuthLayout.jsx'
 
 // US-01 and US-02: one email form for new and returning users.
 export default function SignInPage() {
+  const { t } = useTranslation('auth')
   const navigate = useNavigate()
   const from = useLocation().state?.from
   const me = useMe()
@@ -30,25 +32,26 @@ export default function SignInPage() {
   const emailError = fieldError(requestCode.error, 'email')
 
   return (
-    <AuthLayout title="Sign in or create an account">
-      <p className="text-sm leading-[21px] text-muted">We’ll email you a 6-digit code.</p>
+    <AuthLayout title={t('signIn.title')}>
+      <p className="text-sm leading-[21px] text-muted">{t('signIn.subtitle')}</p>
       <form ref={formRef} onSubmit={submit} noValidate className="flex flex-col gap-6">
         <TextField
-          label="Email"
+          label={t('signIn.emailLabel')}
           type="email"
           name="email"
+          dir="ltr"
           autoComplete="email"
           required
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          placeholder="name@example.com"
+          placeholder={t('signIn.emailPlaceholder')}
           error={emailError}
         />
         {requestCode.isError && !emailError && (
           <FieldError role="alert">{errorMessage(requestCode.error)}</FieldError>
         )}
         <Button type="submit" loading={requestCode.isPending} fullOnPhone className="w-full max-sm:h-12">
-          Continue with email
+          {t('signIn.continue')}
         </Button>
       </form>
     </AuthLayout>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useOutletContext, useSearchParams } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useDocumentTitle } from '../../app/pageMeta.js'
@@ -23,6 +24,7 @@ import {
   MAX_COLUMNS,
   PencilIcon,
   PhoneRenameDialog,
+  tc,
   TrashIcon,
 } from './BoardColumnsEditor.jsx'
 import { BoardLanesContext, boardLanes } from './lanes.js'
@@ -33,9 +35,14 @@ const BUILT_IN_COLUMNS = ACTIVE_STATUSES.map((status) => ({ ...status, kind: sta
 
 // An API column as the board draws it: a built-in column's value is its status, an added
 // column's value is its ID, the same as the lane of the tasks in it (laneOf).
+// A built-in column that still has its English default name shows it in the reader's language.
+const DEFAULT_NAMES = { TODO: 'To Do', IN_PROGRESS: 'In Progress', READY_FOR_REVIEW: 'Ready for Review', DONE: 'Done', BACKLOG: 'Backlog' }
+const shownName = (kind, name) => (name === DEFAULT_NAMES[kind] ? statusLabel(kind) : name)
+
 function viewColumn(column) {
   const builtIn = column.kind !== 'CUSTOM'
-  return { id: column.id, value: builtIn ? column.kind : column.id, kind: column.kind, label: column.name, builtIn, icon: column.icon, colour: column.colour }
+  const label = builtIn ? shownName(column.kind, column.name) : column.name
+  return { id: column.id, value: builtIn ? column.kind : column.id, kind: column.kind, label, builtIn, icon: column.icon, colour: column.colour }
 }
 
 // The board groups cards by `status`, so each card carries its lane there (laneOf): a task in
@@ -44,11 +51,11 @@ const viewTask = (task) => ({ ...task, status: laneOf(task) })
 
 function notEmptyError(column, taskCount) {
   return {
-    title: `${column.label} still has ${taskCount} ${taskCount === 1 ? 'task' : 'tasks'}`,
-    body: `Move ${taskCount === 1 ? 'it' : 'them'} to another column first, then delete ${column.label}.`,
+    title: tc('notEmptyTitle', { name: column.label, count: taskCount }),
+    body: tc('notEmptyBody', { name: column.label, count: taskCount }),
   }
 }
-const LIMIT_ERROR = { title: `This board has ${MAX_COLUMNS} columns`, body: 'Delete an empty column first, then add the new one.' }
+const limitError = () => ({ title: tc('limitTitle', { max: MAX_COLUMNS }), body: tc('limitBody') })
 import CreateTaskDialog from './CreateTaskDialog.jsx'
 import FilterBar from './FilterBar.jsx'
 import TaskDetails from './TaskDetails.jsx'
@@ -56,16 +63,17 @@ import ImportDialog from './import/ImportDialog.jsx'
 import { importAvailable } from '../../api/config.js'
 import { COVERS_PAGE_QUERY } from '../../lib/inertOthers.js'
 
-function accessNote(project) {
+function accessNote(project, t) {
   if (project.role === 'OWNER' || project.taskAccess === 'EDIT_ALL') return null
   if (project.taskAccess === 'EDIT_ASSIGNED') {
-    return { label: 'Your tasks only', text: 'You can edit and move only the tasks assigned to you.' }
+    return { label: t('board.yourTasksOnly'), text: t('board.yourTasksOnlyHelp') }
   }
-  return { label: 'View only', text: 'You can view tasks but not change them. Ask the project owner for edit access.' }
+  return { label: t('board.viewOnly'), text: t('board.viewOnlyHelp') }
 }
 
 // US-21: tasks grouped by status, with Backlog kept apart under the lanes (Figma 324:778).
 export default function BoardPage() {
+  const { t } = useTranslation('workspace')
   const { project } = useOutletContext()
   const tasks = useTasks(project.id)
   const members = useMembers(project.id)
@@ -79,17 +87,30 @@ export default function BoardPage() {
   const [importing, setImporting] = useState(false)
   // US-33: only the owner imports tasks from a CSV file.
   const canImport = importAvailable && project.role === 'OWNER'
-  const [chatOpen, setChatOpen] = useState(false)
+  const [chatOpen, setChatOpen] = useState(() => searchParams.get('chat') === '1')
+  const [handledChatParam, setHandledChatParam] = useState(false)
+  if (searchParams.get('chat') === '1' && !handledChatParam) {
+    setHandledChatParam(true)
+    if (!chatOpen) setChatOpen(true)
+  } else if (searchParams.get('chat') !== '1' && handledChatParam) {
+    setHandledChatParam(false)
+  }
+  useEffect(() => {
+    if (searchParams.get('chat') !== '1') return
+    const next = new URLSearchParams(searchParams)
+    next.delete('chat')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const chatButtonRef = useRef(null)
   // A card moved from its menu lands in another lane as a new element, so focus goes back to it there (NFR-04).
   const focusAfterMove = useRef(null)
   const openTaskId = searchParams.get('task')
-  useDocumentTitle('Board', project.name)
+  useDocumentTitle(t('board.title'), project.name)
   // US-20: the board's columns. Only the owner changes them; the API enforces it (403 otherwise).
   const columnsQuery = useColumns(project.id, { enabled: boardColumnsAvailable })
   const changeColumns = useChangeColumns(project.id)
   const updateProject = useUpdateProject(project.id)
-  const backlogLabel = project.backlogName ?? 'Backlog'
+  const backlogLabel = shownName('BACKLOG', project.backlogName ?? 'Backlog')
   const savedColumns = useMemo(
     () => (boardColumnsAvailable ? (columnsQuery.data ?? []).map(viewColumn) : BUILT_IN_COLUMNS),
     [columnsQuery.data],
@@ -119,9 +140,9 @@ export default function BoardPage() {
 
   // The API's rule errors get the same dialog as the checks made here; anything else is a toast.
   function showColumnError(error, column) {
-    if (error?.code === 'COLUMN_LIMIT') setColumnError(LIMIT_ERROR)
+    if (error?.code === 'COLUMN_LIMIT') setColumnError(limitError())
     else if (error?.code === 'COLUMN_NOT_EMPTY' && column) setColumnError(notEmptyError(column, error.taskCount ?? 1))
-    else toast(errorMessage(error, 'The columns could not be changed. Try again.'), 'error')
+    else toast(errorMessage(error, tc('changeFailed')), 'error')
   }
   function changeColumn(run, column) {
     changeColumns.mutate(run, { onError: (error) => showColumnError(error, column) })
@@ -168,20 +189,20 @@ export default function BoardPage() {
           const fixed = column.value === 'TODO' || column.value === 'DONE'
           const middleEnd = columns.length - 2
           const moveTo = (step) => changeColumn((api) => api.updateColumn(column.id, { position: index + 1 + step }), column)
-          const items = [{ key: 'rename', label: 'Rename', icon: <PencilIcon />, onSelect: rename }]
-          if (!fixed && index > 1) items.push({ key: 'left', label: 'Move left', icon: <ChevronIcon direction="left" />, onSelect: () => moveTo(-1) })
-          if (!fixed && index < middleEnd) items.push({ key: 'right', label: 'Move right', icon: <ChevronIcon direction="right" />, onSelect: () => moveTo(1) })
+          const items = [{ key: 'rename', label: tc('renameItem'), icon: <PencilIcon />, onSelect: rename }]
+          if (!fixed && index > 1) items.push({ key: 'left', label: t('board.moveLeft'), icon: <ChevronIcon direction="left" />, onSelect: () => moveTo(-1) })
+          if (!fixed && index < middleEnd) items.push({ key: 'right', label: t('board.moveRight'), icon: <ChevronIcon direction="right" />, onSelect: () => moveTo(1) })
           if (column.value !== 'DONE') {
             items.push({
               key: 'add',
-              label: 'Add column after this one',
+              label: tc('addAfter'),
               icon: <PlusIcon />,
               onSelect: () => {
                 if (savedColumns.length >= MAX_COLUMNS) {
-                  setColumnError(LIMIT_ERROR)
+                  setColumnError(limitError())
                   return
                 }
-                const fresh = { value: `new-${Date.now()}`, label: 'New column', builtIn: false, fresh: true, ...autoLook(savedColumns) }
+                const fresh = { value: `new-${Date.now()}`, label: tc('newColumn'), builtIn: false, fresh: true, ...autoLook(savedColumns) }
                 setDraft({ afterValue: column.value, column: fresh })
                 setRenamingColumn(fresh.value)
                 if (isPhone()) setPhoneRename(fresh)
@@ -189,11 +210,11 @@ export default function BoardPage() {
             })
           }
           // Every change in one list, also on a phone, where the toolbar button is not shown.
-          items.push({ key: 'all', label: 'Edit all columns', icon: <ColumnsIcon />, onSelect: () => setEditingColumns(true) })
+          items.push({ key: 'all', label: tc('editAll'), icon: <ColumnsIcon />, onSelect: () => setEditingColumns(true) })
           if (!fixed) {
             items.push({
               key: 'delete',
-              label: 'Delete column',
+              label: tc('delete'),
               danger: true,
               icon: <TrashIcon />,
               onSelect: () => (taskCount > 0 ? setColumnError(notEmptyError(column, taskCount)) : setDeleting(column)),
@@ -245,7 +266,7 @@ export default function BoardPage() {
       failedOn = null
       if (backlogName !== backlogLabel) await updateProject.mutateAsync({ backlogName })
       setEditingColumns(false)
-      toast('Board columns saved.')
+      toast(tc('saved'))
     } catch (error) {
       setEditingColumns(false)
       columnsQuery.refetch()
@@ -358,12 +379,15 @@ export default function BoardPage() {
           if (restoreBlocked) {
             updateTask.mutate(
               { taskId: task.id, patch: restoreBlocked },
-              { onError: (error) => toast(`The Blocked flag on “${task.title}” could not be restored. ${errorMessage(error)}`, 'error') },
+              {
+                onError: (error) =>
+                  toast(t('board.blockedRestoreFailedToast', { title: task.title, error: errorMessage(error) }), 'error'),
+              },
             )
           }
           if (quiet || status === from) return
           // Undo puts the card back in its old column and place.
-          toast(`“${task.title}” moved to ${laneLabel(status)}.`, 'info', {
+          toast(t('board.movedToast', { title: task.title, status: laneLabel(status) }), 'info', {
             onUndo: () =>
               move({ ...task, ...laneFields(status) }, from, task.position, {
                 quiet: true,
@@ -374,7 +398,7 @@ export default function BoardPage() {
         onError: (error) => {
           // The card goes back to its old lane, and focus follows it there.
           if (focusAfterMove.current?.taskId === task.id) focusAfterMove.current = { taskId: task.id, status: from }
-          toast(`“${task.title}” could not be moved and is back in its place. ${errorMessage(error)}`, 'error')
+          toast(t('board.moveFailedToast', { title: task.title, error: errorMessage(error) }), 'error')
         },
       },
     )
@@ -408,16 +432,16 @@ export default function BoardPage() {
     setChatOpen(true)
   }
 
-  const note = accessNote(project)
+  const note = accessNote(project, t)
 
   return (
-    // On desktop the open chat sits on the right, so the board makes room for it.
+    // On desktop the open chat sits on the end edge, so the board makes room for it.
     <BoardLanesContext.Provider value={lanes}>
-    <section className={`flex flex-col gap-6 ${chatOpen ? 'lg:mr-[356px]' : ''}`}>
+    <section className={`flex flex-col gap-6 ${chatOpen ? 'lg:me-[356px]' : ''}`}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-title font-bold break-words text-body">{project.name}</h1>
+            <h1 className="text-title font-bold break-words text-body"><bdi>{project.name}</bdi></h1>
             {note && <StateBadge label={note.label}>{note.text}</StateBadge>}
           </div>
         </div>
@@ -432,23 +456,23 @@ export default function BoardPage() {
             data-tour="chat"
           >
             <ChatIcon />
-            Project chat
+            {t('board.projectChat')}
           </Button>
           {/* Inviting from the board takes 3 taps on any screen, without opening the menu for Members (NFR-01). */}
           {project.permissions.canManageMembers && (
             <Button variant="secondary" onClick={() => setInviting(true)}>
-              Invite member
+              {t('board.inviteMember')}
             </Button>
           )}
           {canImport && (
             <Button variant="secondary" onClick={() => setImporting(true)}>
-              Import tasks
+              {t('board.importTasks')}
             </Button>
           )}
           {project.permissions.canCreateTask && (
             <Button onClick={() => setCreating(true)} disabled={!members.data} className="gap-1.5">
               <PlusIcon />
-              Add task
+              {t('board.addTask')}
             </Button>
           )}
         </div>
@@ -457,20 +481,18 @@ export default function BoardPage() {
       <div>
         {(tasks.isPending || members.isPending || (!columnsReady && !columnsQuery.isError)) && <BoardSkeleton />}
         {columnsQuery.isError && !tasks.isError && (
-          <ErrorState title="The board columns could not be loaded" message={errorMessage(columnsQuery.error)} onRetry={() => columnsQuery.refetch()} />
+          <ErrorState title={tc('loadError')} message={errorMessage(columnsQuery.error)} onRetry={() => columnsQuery.refetch()} />
         )}
         {tasks.isError && (
-          <ErrorState title="The board could not be loaded" message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />
+          <ErrorState title={t('board.loadError')} message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />
         )}
         {/* The project exists and you are in it, but nobody has added a task yet. The empty lanes stay below. */}
         {tasks.data?.length === 0 && members.data && (
           <div className="mb-4">
             <Notice>
-              <p className="font-semibold">This project has no tasks yet.</p>
+              <p className="font-semibold">{t('board.emptyTitle')}</p>
               <p className="mt-1">
-                {project.permissions.canCreateTask
-                  ? 'Add the first task to start the board.'
-                  : 'Tasks appear here when the project owner or a member with Edit all tasks access adds them.'}
+                {project.permissions.canCreateTask ? t('board.emptyCanCreate') : t('board.emptyCannotCreate')}
               </p>
             </Notice>
           </div>
@@ -482,7 +504,7 @@ export default function BoardPage() {
                 canEditColumns && (
                   <Button variant="secondary" onClick={() => setEditingColumns(true)} className="gap-1.5">
                     <ColumnsIcon />
-                    Edit columns
+                    {tc('edit')}
                   </Button>
                 )
               }
@@ -495,20 +517,20 @@ export default function BoardPage() {
               onSearchChange={changeSearch}
             />
             <p role="status" className="sr-only">
-              {searchText || hasFilters ? `${filteredTasks.length} of ${tasks.data.length} tasks shown` : ''}
+              {searchText || hasFilters ? t('board.tasksShown', { shown: filteredTasks.length, total: tasks.data.length }) : ''}
             </p>
             {searchText && filteredTasks.length === 0 && tasks.data.length > 0 ? (
               <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface p-8 text-center">
-                <p className="text-body">No tasks match your search</p>
+                <p className="text-body">{t('board.noSearchMatch')}</p>
                 <Button variant="secondary" onClick={clearSearch} className="mt-4">
-                  Clear search
+                  {t('board.clearSearch')}
                 </Button>
               </div>
             ) : hasFilters && filteredTasks.length === 0 && tasks.data.length > 0 ? (
               <div className="rounded-[var(--radius-card)] border border-dashed border-line bg-surface p-8 text-center">
-                <p className="text-body">No tasks match these filters</p>
+                <p className="text-body">{t('board.noFilterMatch')}</p>
                 <Button variant="secondary" onClick={clearFilters} className="mt-4">
-                  Clear filters
+                  {t('board.clearFilters')}
                 </Button>
               </div>
             ) : (
@@ -547,7 +569,7 @@ export default function BoardPage() {
         title={columnError?.title}
         footer={
           <Button onClick={() => setColumnError(null)} className="max-sm:basis-full">
-            OK
+            {tc('ok')}
           </Button>
         }
       >
@@ -555,13 +577,11 @@ export default function BoardPage() {
       </Dialog>
       <DeleteColumnDialog
         column={deleting}
-        columns={columns}
-        count={0}
         onClose={() => setDeleting(null)}
         onConfirm={(column) => {
           setDeleting(null)
           changeColumns.mutate((api) => api.deleteColumn(column.id), {
-            onSuccess: () => toast(`The ${column.label} column was deleted.`),
+            onSuccess: () => toast(tc('deleted', { name: column.label })),
             onError: (error) => showColumnError(error, column),
           })
         }}
@@ -594,7 +614,7 @@ export default function BoardPage() {
       {canImport && <ImportDialog open={importing} onClose={() => setImporting(false)} projectId={project.id} />}
 
       {project.permissions.canManageMembers && (
-        <InviteDialog open={inviting} onClose={() => setInviting(false)} projectId={project.id} backLabel="Board" />
+        <InviteDialog open={inviting} onClose={() => setInviting(false)} projectId={project.id} backLabel={t('board.title')} />
       )}
 
       {members.data && (
@@ -604,7 +624,7 @@ export default function BoardPage() {
             onClose={() => setCreating(false)}
             projectId={project.id}
             members={members.data.members}
-            onCreated={(task) => toast(`“${task.title}” was added to To Do.`)}
+            onCreated={(task) => toast(t('board.addedToTodoToast', { title: task.title }))}
           />
           <TaskDetails
             projectName={project.name}

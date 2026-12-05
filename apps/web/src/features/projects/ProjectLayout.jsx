@@ -1,4 +1,5 @@
 import { Suspense } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Link, Outlet, useParams } from 'react-router'
 import { errorMessage } from '../../api/errors.js'
 import { useProject } from '../../api/hooks.js'
@@ -7,16 +8,17 @@ import { ErrorState } from '../../components/ui/States.jsx'
 
 // Loads the project once for its pages; a non-member gets a not-found message (NFR-11).
 export default function ProjectLayout() {
+  const { t } = useTranslation('workspace')
   const { projectId } = useParams()
   const project = useProject(projectId)
 
-  if (project.isPending) return <PageSkeleton label="Opening project" />
+  if (project.isPending) return <PageSkeleton label={t('projects.opening')} />
   if (project.error?.code === 'PROJECT_ARCHIVED') {
     return (
       <div className="mx-auto max-w-xl">
-        <ErrorState title="This project is archived" message="Its board and chat are closed. The project log is still available." />
+        <ErrorState title={t('projects.archivedTitle')} message={t('projects.archivedMessage')} />
         <Link to={`/account/archived/${projectId}`} className="mt-4 inline-flex min-h-11 items-center font-medium text-action underline">
-          Open the project log
+          {t('projects.openLog')}
         </Link>
       </div>
     )
@@ -24,15 +26,15 @@ export default function ProjectLayout() {
   if (project.isError) {
     return (
       <div className="mx-auto max-w-xl">
-        <ErrorState title="This project could not be opened" message={errorMessage(project.error)} />
+        <ErrorState title={t('projects.openError')} message={errorMessage(project.error)} />
         <Link to="/projects" className="mt-4 inline-flex min-h-11 items-center font-medium text-action underline">
-          Go to your projects
+          {t('projects.goToProjects')}
         </Link>
       </div>
     )
   }
   return (
-    <Suspense fallback={<PageSkeleton label="Opening project" />}>
+    <Suspense fallback={<PageSkeleton label={t('projects.opening')} />}>
       <Outlet context={{ project: project.data }} />
     </Suspense>
   )

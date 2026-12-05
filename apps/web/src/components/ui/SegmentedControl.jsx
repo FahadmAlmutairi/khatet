@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 
 // A row of pill buttons where one is chosen. The chosen pill's tint slides to the button you
 // press instead of jumping, so switching feels continuous. The tint is one element behind the
 // buttons, measured from the chosen button; it appears in place on the first paint and only
 // glides after that. Reduced motion turns the glide off (the global rule in index.css).
 export default function SegmentedControl({ options, value, onChange, label, className = '' }) {
+  const { i18n } = useTranslation()
   const groupRef = useRef(null)
   const [pill, setPill] = useState(null)
   const [ready, setReady] = useState(false)
@@ -22,7 +24,7 @@ export default function SegmentedControl({ options, value, onChange, label, clas
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
     observer?.observe(group)
     return () => observer?.disconnect()
-  }, [value])
+  }, [value, i18n.language])
 
   // Turn the glide on only after the first position has painted.
   useLayoutEffect(() => {

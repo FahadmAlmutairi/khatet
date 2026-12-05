@@ -1,0 +1,101 @@
+{
+  "appName": "خَطِّط",
+  "homeTitle": "خَطِّط: إدارة المشاريع للفرق الصغيرة",
+  "actions": {
+    "cancel": "إلغاء",
+    "close": "إغلاق",
+    "save": "حفظ",
+    "saveChanges": "حفظ التغييرات",
+    "saving": "جارٍ الحفظ…",
+    "delete": "حذف",
+    "deleting": "جارٍ الحذف…",
+    "remove": "إزالة",
+    "edit": "تعديل",
+    "add": "إضافة",
+    "create": "إنشاء",
+    "back": "رجوع",
+    "next": "التالي",
+    "done": "تم",
+    "confirm": "تأكيد",
+    "tryAgain": "إعادة المحاولة",
+    "undo": "تراجع",
+    "restore": "استعادة",
+    "dismiss": "تجاهل",
+    "keepEditing": "متابعة التعديل",
+    "discard": "تجاهل التغييرات",
+    "discardChanges": "تجاهل التغييرات؟",
+    "discardChangesBody": "لم يتم حفظ تعديلاتك بعد.",
+    "viewAll": "عرض الكل",
+    "clear": "مسح",
+    "clearAll": "مسح الكل",
+    "moreOptions": "المزيد من الخيارات",
+    "moreInfo": "مزيد من المعلومات"
+  },
+  "status": {
+    "BACKLOG": "المهام المؤجلة",
+    "TODO": "للتنفيذ",
+    "IN_PROGRESS": "قيد التنفيذ",
+    "READY_FOR_REVIEW": "جاهزة للمراجعة",
+    "DONE": "مكتملة",
+    "blocked": "متوقفة",
+    "overdue": "متأخرة"
+  },
+  "priority": {
+    "NONE": "بدون",
+    "LOW": "منخفضة",
+    "MEDIUM": "متوسطة",
+    "HIGH": "عالية"
+  },
+  "role": {
+    "OWNER": "مالك",
+    "MEMBER": "عضو",
+    "projectOwner": "مالك المشروع",
+    "teamMember": "عضو في الفريق"
+  },
+  "taskAccess": {
+    "VIEW_ONLY": "عرض المهام فقط",
+    "VIEW_ONLY_help": "يمكنه قراءة المهام دون تعديلها.",
+    "EDIT_ASSIGNED": "تعديل المهام المكلَّف بها",
+    "EDIT_ASSIGNED_help": "يمكنه تعديل ونقل المهام المكلَّف بها فقط.",
+    "EDIT_ALL": "تعديل جميع المهام",
+    "EDIT_ALL_help": "يمكنه إنشاء وتعديل ونقل وحذف أي مهمة."
+  },
+  "time": {
+    "now": "الآن",
+    "today": "اليوم",
+    "yesterday": "أمس",
+    "minutesShort": "{{count}} د",
+    "hoursShort": "{{count}} س",
+    "oneDayShort": "1 ي",
+    "dueToday": "تستحق اليوم",
+    "dueOn": "تستحق {{date}}",
+    "overdueOn": "متأخرة · {{date}}"
+  },
+  "states": {
+    "loading": "جارٍ التحميل…",
+    "takingLong": "يستغرق هذا وقتاً أطول من المعتاد. قد يكون الخادم قيد التشغيل الآن.",
+    "errorGeneric": "حدث خطأ ما. حاول مرة أخرى.",
+    "errorTitle": "حدث خطأ ما",
+    "noPermissionTitle": "ليست لديك صلاحية الوصول إلى هذه الصفحة",
+    "noPermissionBody": "اطلب الصلاحية من مالك المشروع إذا كنت بحاجة إليها.",
+    "offlineHint": "تحقق من اتصالك وحاول مرة أخرى."
+  },
+  "language": {
+    "label": "اللغة",
+    "en": "English",
+    "ar": "العربية",
+    "switchToAr": "العربية",
+    "switchToEn": "English"
+  },
+  "errors": {
+    "NETWORK_ERROR": "تعذر الوصول إلى الخادم. تحقق من اتصالك وحاول مرة أخرى.",
+    "UNAUTHORIZED": "انتهت جلستك. سجّل الدخول مرة أخرى للمتابعة.",
+    "FORBIDDEN": "ليست لديك صلاحية لتنفيذ هذا الإجراء.",
+    "NOT_FOUND": "تعذر العثور على ما تبحث عنه.",
+    "VALIDATION_ERROR": "تحقق من الحقول المميزة وحاول مرة أخرى.",
+    "USERNAME_TAKEN": "اسم المستخدم هذا مستخدم بالفعل.",
+    "RATE_LIMITED": "طلبات كثيرة جداً. انتظر لحظة وحاول مرة أخرى.",
+    "ONLY_ASSIGNEE": "أعد إسناد مهامه قبل إزالته.",
+    "REPORT_TOO_SOON": "تم إنشاء تقرير مؤخراً. حاول مرة أخرى بعد قليل."
+  }
+}

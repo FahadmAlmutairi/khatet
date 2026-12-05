@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach } from 'vitest'
+import { setLocale } from '../i18n/index.js'
 import { resetMockServer } from '../api/mockServer.js'
 import { setTourStep } from '../features/demo/demo.js'
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   setTourStep(null)
   resetMockServer()
   localStorage.clear()
+  setLocale('en')
 })
 
 afterEach(() => {

@@ -4,6 +4,7 @@
 // Sprint 2: project chat messages (US-24).
 // Sprint 3: the project log (activity events), so the team's history stays after tasks are deleted or members leave.
 // Sprint 3: AI project reports (US-31).
+// Sprint 4: automatic AI reports on a weekly or monthly schedule (US-32).
 // Sprint 3: archived projects. Archiving keeps the project log for every member, each of
 // whom can delete it for themselves; the project is removed once all of them have. The
 // owner can restore it until then.
@@ -40,6 +41,21 @@ enum InvitationStatus {
 enum NotificationType {
   INVITATION
   TASK_ASSIGNED
+  REPORT_READY
+  CHAT_MENTION
+}
+
+// How often the project gets an automatic AI report (US-32). DISABLED until the owner turns it on.
+enum ReportFrequency {
+  DISABLED
+  WEEKLY
+  MONTHLY
+}
+
+// Who started an AI report: the owner's button (MANUAL) or the schedule (AUTOMATIC, US-32).
+enum ReportTrigger {
+  MANUAL
+  AUTOMATIC
 }
 
 enum TaskStatus {
@@ -118,18 +134,21 @@ model User {
 // and the summary copied at that moment stay readable, under each member's Settings >
 // Archived projects. The owner can restore it while they still have it.
 model Project {
-  id             String    @id @default(uuid()) @db.Uuid
-  name           String
-  description    String    @default("")
-  createdById    String    @map("created_by_id") @db.Uuid
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
-  archivedAt     DateTime? @map("archived_at")
-  archivedById   String?   @map("archived_by_id") @db.Uuid
+  id              String          @id @default(uuid()) @db.Uuid
+  name            String
+  description     String          @default("")
+  createdById     String          @map("created_by_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  archivedAt      DateTime?       @map("archived_at")
+  archivedById    String?         @map("archived_by_id") @db.Uuid
   // Name, description, owner, members and task counts at the moment of archiving.
-  archiveSummary Json?     @map("archive_summary")
+  archiveSummary  Json?           @map("archive_summary")
   // US-20: the Backlog panel under the board can be renamed. 1 to 20 characters.
-  backlogName    String    @default("Backlog") @map("backlog_name")
+  backlogName     String          @default("Backlog") @map("backlog_name")
+  // Automatic AI reports (US-32). nextReportAt is null while reportFrequency is DISABLED.
+  reportFrequency ReportFrequency @default(DISABLED) @map("report_frequency")
+  nextReportAt    DateTime?       @map("next_report_at")
 
   createdBy      User            @relation("ProjectCreator", fields: [createdById], references: [id])
   archivedBy     User?           @relation("ProjectArchiver", fields: [archivedById], references: [id], onDelete: SetNull)
@@ -142,6 +161,7 @@ model Project {
   aiReports      AiReport[]
   boardColumns   BoardColumn[]
 
+  @@index([nextReportAt])
   @@map("projects")
 }
 
@@ -193,6 +213,8 @@ model Notification {
   actorId      String?          @map("actor_id") @db.Uuid
   invitationId String?          @map("invitation_id") @db.Uuid
   taskId       String?          @map("task_id") @db.Uuid
+  // The automatic report a REPORT_READY notification points to (US-32).
+  reportId     String?          @map("report_id") @db.Uuid
   read         Boolean          @default(false)
   createdAt    DateTime         @default(now()) @map("created_at")
 
@@ -201,6 +223,7 @@ model Notification {
   project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   invitation Invitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
   task       Task?       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  report     AiReport?   @relation(fields: [reportId], references: [id], onDelete: Cascade)
 
   @@index([userId, read, createdAt])
   @@map("notifications")
@@ -305,19 +328,22 @@ model ActivityEvent {
 // again at once. The API allows one report per project every 10 minutes (cost guard).
 // Sprint 3 answers in one request; the RUNNING / READY / FAILED status in
 // docs/data-model.md is added if reports move to the background later.
+// Sprint 4 (US-32): the schedule also writes reports, with trigger AUTOMATIC and no author.
 model AiReport {
-  id            String   @id @default(uuid()) @db.Uuid
-  projectId     String   @map("project_id") @db.Uuid
-  // Null if the account is deleted later; the report stays with the project.
-  createdById   String?  @map("created_by_id") @db.Uuid
+  id            String        @id @default(uuid()) @db.Uuid
+  projectId     String        @map("project_id") @db.Uuid
+  // Null for an automatic report, or if the account is deleted later; the report stays with the project.
+  createdById   String?       @map("created_by_id") @db.Uuid
+  trigger       ReportTrigger @default(MANUAL)
   // The AI text with the three "## " headings from src/ai/reportPrompt.js.
   content       String
-  promptVersion Int      @map("prompt_version")
+  promptVersion Int           @map("prompt_version")
   model         String
-  createdAt     DateTime @default(now()) @map("created_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
 
-  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  project       Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy     User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  notifications Notification[]
 
   @@index([projectId, createdAt])
   @@map("ai_reports")

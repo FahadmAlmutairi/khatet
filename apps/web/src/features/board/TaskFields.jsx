@@ -1,19 +1,18 @@
-import { fieldError } from '../../api/errors.js'
 import { useId } from 'react'
+import { useTranslation } from 'react-i18next'
+import { fieldError } from '../../api/errors.js'
 import { SmallCheckIcon } from '../../components/icons.jsx'
 import { FieldError, TextArea, TextField } from '../../components/ui/Field.jsx'
-import { dateFromToday, formatDueDate, PRIORITIES, MAX_TEXT_LENGTH } from '../../lib/domain.js'
+import { dateFromToday, PRIORITIES, priorityLabel, MAX_TEXT_LENGTH } from '../../lib/domain.js'
+import { formatWeekdayCalendarDate } from '../../lib/format.js'
 import AssigneePicker from './AssigneePicker.jsx'
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 // The browser's date field follows its own locale (for example mm/dd/yyyy), so the picked
 // date is also written in words under it: "Thu 8 Oct", or "Sun 20 Sep · overdue" once it has passed.
-function dateInWords(value) {
+function dateInWords(value, t) {
   if (!value) return undefined
-  const [year, month, day] = value.split('-').map(Number)
-  const words = `${WEEKDAYS[new Date(year, month - 1, day).getDay()]} ${formatDueDate(value, { short: true })}`
-  return value < dateFromToday(0) ? `${words} · overdue` : words
+  const words = formatWeekdayCalendarDate(value)
+  return value < dateFromToday(0) ? t('task.overdueSuffix', { words }) : words
 }
 
 // Priority pills keep the colours of the badges on the cards; the chosen one adds a tick and a
@@ -26,12 +25,17 @@ const PRIORITY_TONES = {
 }
 
 function PriorityPicker({ value, onChange, error }) {
+  const { t } = useTranslation(['workspace', 'common'])
   const id = useId()
+  const options = [
+    { value: '', label: t('common:priority.NONE') },
+    ...PRIORITIES.map((option) => ({ value: option.value, label: priorityLabel(option.value) })),
+  ]
   return (
     <fieldset data-field="priority" aria-describedby={error ? `${id}-error` : undefined} className="flex min-w-0 flex-col gap-1.5">
-      <legend className="mb-1.5 text-sm font-medium text-body">Priority</legend>
+      <legend className="mb-1.5 text-sm font-medium text-body">{t('workspace:task.priorityLabel')}</legend>
       <div className="flex flex-wrap gap-2">
-        {[{ value: '', label: 'None' }, ...PRIORITIES].map((option) => (
+        {options.map((option) => (
           <label key={option.value} className="relative">
             <input
               type="radio"
@@ -55,14 +59,15 @@ function PriorityPicker({ value, onChange, error }) {
   )
 }
 
-const DATE_SHORTCUTS = [
-  { label: 'Today', days: 0 },
-  { label: 'Tomorrow', days: 1 },
-  { label: 'Next week', days: 7 },
-]
-
 // The fields shared by Create task (US-13) and Edit task (US-15). Phase (US-20) arrives in Sprint 3.
 export default function TaskFields({ values, onChange, members, error }) {
+  const { t } = useTranslation('workspace')
+  const dateShortcuts = [
+    { label: t('task.today'), days: 0 },
+    { label: t('task.tomorrow'), days: 1 },
+    { label: t('task.nextWeek'), days: 7 },
+  ]
+
   function set(field) {
     return (event) => onChange({ ...values, [field]: event.target.value })
   }
@@ -71,11 +76,11 @@ export default function TaskFields({ values, onChange, members, error }) {
     <div className="flex flex-col gap-5">
       <TextField
         errorRole={null}
-        label="Task title"
+        label={t('task.titleLabel')}
         required
         value={values.title}
         onChange={set('title')}
-        placeholder="e.g. Prepare usability session"
+        placeholder={t('task.titlePlaceholder')}
         data-field="title"
         error={fieldError(error, 'title')}
       />
@@ -88,24 +93,24 @@ export default function TaskFields({ values, onChange, members, error }) {
       />
       <div className="flex flex-col gap-2">
         <TextField
-        errorRole={null}
-          label="Due date"
+          errorRole={null}
+          label={t('task.dueDateLabel')}
           type="date"
           data-field="dueDate"
           value={values.dueDate}
           onChange={set('dueDate')}
-          hint={dateInWords(values.dueDate)}
+          hint={dateInWords(values.dueDate, t)}
           hintClassName="text-xs text-muted"
           error={fieldError(error, 'dueDate')}
           className="sm:max-w-[287px]"
         />
         {/* T5: one tap for the most common due dates. */}
-        <div role="group" aria-label="Quick due dates" className="flex flex-wrap gap-1.5">
-          {DATE_SHORTCUTS.map((shortcut) => {
+        <div role="group" aria-label={t('task.quickDueDates')} className="flex flex-wrap gap-1.5">
+          {dateShortcuts.map((shortcut) => {
             const date = dateFromToday(shortcut.days)
             return (
               <button
-                key={shortcut.label}
+                key={shortcut.days}
                 type="button"
                 aria-pressed={values.dueDate === date}
                 onClick={() => onChange({ ...values, dueDate: date })}
@@ -124,12 +129,12 @@ export default function TaskFields({ values, onChange, members, error }) {
       />
       <TextArea
         errorRole={null}
-        label="Description"
+        label={t('task.descriptionLabel')}
         maxLength={MAX_TEXT_LENGTH}
         rows={3}
         value={values.description}
         onChange={set('description')}
-        placeholder="Add context, requirements, or useful links…"
+        placeholder={t('task.descriptionPlaceholder')}
         data-field="description"
       />
     </div>

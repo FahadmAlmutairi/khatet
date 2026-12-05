@@ -3,7 +3,7 @@ openapi: 3.0.3
 info:
   title: Khatet API
   version: 0.2.0
-description: API documentation for US-26 project settings, US-11 member removal and US-33 CSV import.
+description: API documentation for US-26 project settings, US-11 member removal, US-33 CSV import and US-20 board columns.
 servers:
   - url: /api
 
@@ -12,7 +12,9 @@ paths:
     patch:
       summary: Change project settings
       operationId: updateProjectSettings
-      description: Only the project owner can update its name or description.
+      description: >
+        Only the project owner can update its name, description or Backlog's name
+        (backlogName, US-20).
       security:
         - bearerAuth: []
       parameters:
@@ -36,9 +38,17 @@ paths:
                   description: Must not be blank after trimming.
                 description:
                   type: string
+                backlogName:
+                  type: string
+                  minLength: 1
+                  maxLength: 20
+                  description: >
+                    US-20. Backlog's name, 1 to 20 characters after trimming. No board column
+                    may have the same name, ignoring case.
               anyOf:
                 - required: [name]
                 - required: [description]
+                - required: [backlogName]
       responses:
         '200':
           description: Project settings updated successfully.
@@ -63,6 +73,9 @@ paths:
                     type: string
                   description:
                     type: string
+                  backlogName:
+                    type: string
+                    example: Backlog
                   createdAt:
                     type: string
                     format: date-time
@@ -89,7 +102,7 @@ paths:
         '404':
           description: NOT_FOUND - Project does not exist or user is not a member.
         '422':
-          description: VALIDATION_FAILED - Invalid or empty update.
+          description: VALIDATION_FAILED - Invalid or empty update, or a backlogName a column already has.
 
   /projects/{projectId}/members/{userId}:
     delete:
@@ -290,6 +303,230 @@ paths:
         '422':
           description: VALIDATION_FAILED - A problem with the file or the mapping, or no row is ready to import (field csv).
 
+  /projects/{projectId}/columns:
+    get:
+      summary: List the board columns
+      operationId: listColumns
+      description: >
+        US-20. Every member reads the columns, left to right. A project starts with To Do,
+        In Progress, Ready for Review and Done; they are created the first time they are read.
+        Backlog is not a column: its name is the project's backlogName.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      responses:
+        '200':
+          description: The columns, left to right.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardColumnList'
+        '401':
+          description: UNAUTHENTICATED - Sign-in required.
+        '404':
+          description: NOT_FOUND - Project does not exist or user is not a member.
+    post:
+      summary: Add a board column
+      operationId: addColumn
+      description: >
+        US-20. Owner only. Adds a column between To Do and Done, after afterColumnId
+        (by default just before Done). A board has at most 5 columns; Backlog is not counted.
+        Without icon or colour the column gets the first one not used on the board yet.
+        Logs COLUMN_ADDED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/projectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  $ref: '#/components/schemas/ColumnName'
+                afterColumnId:
+                  type: string
+                  format: uuid
+                  description: A column of this board other than Done.
+                icon:
+                  $ref: '#/components/schemas/ColumnIcon'
+                colour:
+                  $ref: '#/components/schemas/ColumnColour'
+      responses:
+        '201':
+          description: The column was added. Answers all the columns, left to right.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardColumnList'
+        '401':
+          description: UNAUTHENTICATED - Sign-in required.
+        '403':
+          description: FORBIDDEN - Only the project owner can change the board columns.
+        '404':
+          description: NOT_FOUND - Project does not exist or user is not a member.
+        '409':
+          description: COLUMN_LIMIT - The board already has 5 columns.
+        '410':
+          description: PROJECT_ARCHIVED - The project is archived.
+        '422':
+          description: VALIDATION_FAILED - A blank, too long or taken name (field name), or an unknown afterColumnId, icon or colour.
+
+  /columns/{columnId}:
+    patch:
+      summary: Rename, restyle or move a board column
+      operationId: updateColumn
+      description: >
+        US-20. Owner only. Any column can be renamed, To Do, Done and the built-in ones
+        included. Only added columns have an icon and colour. position is 1-based; To Do
+        always stays first and Done last, so only the columns between them move. Logs
+        COLUMN_UPDATED for a name, icon or colour change and COLUMN_MOVED for a new place.
+        No task changes column.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/columnId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  $ref: '#/components/schemas/ColumnName'
+                icon:
+                  $ref: '#/components/schemas/ColumnIcon'
+                colour:
+                  $ref: '#/components/schemas/ColumnColour'
+                position:
+                  type: integer
+                  minimum: 2
+                  description: The new place, between To Do (1) and Done (last).
+              anyOf:
+                - required: [name]
+                - required: [icon]
+                - required: [colour]
+                - required: [position]
+      responses:
+        '200':
+          description: The column was changed. Answers all the columns, left to right.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardColumnList'
+        '401':
+          description: UNAUTHENTICATED - Sign-in required.
+        '403':
+          description: FORBIDDEN - Only the project owner can change the board columns.
+        '404':
+          description: NOT_FOUND - The column does not exist or user is not a member.
+        '410':
+          description: PROJECT_ARCHIVED - The project is archived.
+        '422':
+          description: VALIDATION_FAILED - A blank, too long or taken name, an icon or colour on a built-in column, or a position outside the columns between To Do and Done.
+    delete:
+      summary: Delete an empty board column
+      operationId: deleteColumn
+      description: >
+        US-20. Owner only. To Do and Done cannot be deleted. A column with tasks is refused,
+        so no task is moved or lost; the columns after a deleted one move over. Logs
+        COLUMN_DELETED.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/columnId'
+      responses:
+        '200':
+          description: The column was deleted. Answers the remaining columns, left to right.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BoardColumnList'
+        '401':
+          description: UNAUTHENTICATED - Sign-in required.
+        '403':
+          description: FORBIDDEN - Not the project owner, or the column is To Do or Done, which cannot be deleted.
+        '404':
+          description: NOT_FOUND - The column does not exist or user is not a member.
+        '409':
+          description: COLUMN_NOT_EMPTY - The column still has tasks; the error carries taskCount.
+        '410':
+          description: PROJECT_ARCHIVED - The project is archived.
+
+  /tasks/{taskId}/move:
+    post:
+      summary: Move a task to another column or place
+      operationId: moveTask
+      description: >
+        US-16 and US-20. Send status to move a task to Backlog or a built-in column, or
+        columnId to move it to any column, an added one included. A task in an added column
+        has status IN_PROGRESS and that columnId. Leaving the built-in In Progress column
+        clears the Blocked flag. Answers every task of the project, in board order.
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum: [BACKLOG, TODO, IN_PROGRESS, READY_FOR_REVIEW, DONE]
+                columnId:
+                  type: string
+                  format: uuid
+                position:
+                  type: integer
+                  minimum: 1
+                  description: The place in the target column; by default the end.
+              oneOf:
+                - required: [status]
+                - required: [columnId]
+      responses:
+        '200':
+          description: The project's tasks after the move. Each task carries columnId (null outside an added column).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, status, columnId, position]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    status:
+                      type: string
+                    columnId:
+                      type: string
+                      format: uuid
+                      nullable: true
+                    position:
+                      type: integer
+        '401':
+          description: UNAUTHENTICATED - Sign-in required.
+        '403':
+          description: FORBIDDEN - No access to move this task.
+        '404':
+          description: NOT_FOUND - The task does not exist or user is not a member.
+        '422':
+          description: VALIDATION_FAILED - An unknown status or a column of another board.
+
 components:
   parameters:
     projectId:
@@ -299,7 +536,58 @@ components:
       schema:
         type: string
         format: uuid
+    columnId:
+      name: columnId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
   schemas:
+    ColumnName:
+      type: string
+      minLength: 1
+      maxLength: 20
+      description: 1 to 20 characters after trimming, unique on the board (Backlog included), ignoring case.
+    ColumnIcon:
+      type: string
+      enum: [beaker, eye, code, bug, chat, bulb, pen, flag, clock, shield, rocket, star]
+    ColumnColour:
+      type: string
+      enum: [blue, violet, teal, coral, rose, slate]
+    BoardColumn:
+      type: object
+      required: [id, projectId, name, kind, icon, colour, position]
+      properties:
+        id:
+          type: string
+          format: uuid
+        projectId:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [TODO, IN_PROGRESS, READY_FOR_REVIEW, DONE, CUSTOM]
+          description: CUSTOM for a column the owner added.
+        icon:
+          allOf:
+            - $ref: '#/components/schemas/ColumnIcon'
+          nullable: true
+          description: Null for a built-in column.
+        colour:
+          allOf:
+            - $ref: '#/components/schemas/ColumnColour'
+          nullable: true
+          description: Null for a built-in column.
+        position:
+          type: integer
+          description: 1 is To Do; Done is last.
+    BoardColumnList:
+      type: array
+      items:
+        $ref: '#/components/schemas/BoardColumn'
     ImportMapping:
       type: array
       description: One entry per column, in column order. Title once, no field twice.
