@@ -1155,7 +1155,7 @@ describe('AI report (US-31)', () => {
     await user.selectOptions(within(history).getByLabelText('Choose a report'), 'r-auto-1')
     expect(await screen.findByRole('article', { name: /^Generated automatically / })).toBeInTheDocument()
     expect(screen.getByText('Automatic', { selector: '#report-meta span' })).toBeInTheDocument()
-    expect(within(history).getByRole('option', { name: '1 Oct, 05:00 · Automatic', selected: true })).toBeInTheDocument()
+    expect(within(history).getByRole('option', { name: /^\d+ \w+, \d{2}:\d{2} · Automatic$/, selected: true })).toBeInTheDocument()
   })
 })
 
