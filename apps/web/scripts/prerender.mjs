@@ -2,13 +2,13 @@
 // into dist/index.html (as #landing-static, before #root), with the landing page's stylesheet
 // and script linked, so the page can be read and shown before the app's JavaScript runs.
 import { readFile, rm, writeFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dist = `${root}dist`
 const ssrDir = `${root}dist-ssr`
 
-const { render } = await import(`${ssrDir}/prerender.js`)
+const { render } = await import(pathToFileURL(`${ssrDir}/prerender.js`).href)
 const manifest = JSON.parse(await readFile(`${dist}/.vite/manifest.json`, 'utf8'))
 
 // The landing page is a lazy chunk; link its CSS (and the CSS of anything it imports) and preload its code.
